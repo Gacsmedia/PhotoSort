@@ -1,0 +1,19 @@
+mpv
+===
+
+PhotoSort plays video previews with mpv, a separate program made by the mpv project.
+PhotoSort starts mpv.exe as its own process; it is not part of PhotoSort's code.
+
+This copy:   mpv v0.42.0-269-gafd386480 for 64-bit Windows
+Built by:    shinchiro/mpv-winbuild-cmake  https://github.com/shinchiro/mpv-winbuild-cmake
+Source code: https://github.com/mpv-player/mpv  (commit afd386480)
+Website:     https://mpv.io
+
+mpv is free software under the GNU General Public License, version 2 or later; a build
+that includes GPL version 3 libraries is distributed under version 3. The license texts:
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+https://www.gnu.org/licenses/gpl-3.0.txt
+Details per file: https://github.com/mpv-player/mpv/blob/master/Copyright
+
+mpv comes with no warranty. You may share and change it under the terms of that license;
+the links above are where to get its source code.
