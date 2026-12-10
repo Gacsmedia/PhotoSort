@@ -337,9 +337,20 @@ impl Config {
     }
 
     pub fn save(&self) {
-        let _ = fs::create_dir_all(app_dir());
-        if let Ok(s) = serde_json::to_string_pretty(self) {
-            let _ = fs::write(app_dir().join("config.json"), s);
+        self.save_in(&app_dir());
+    }
+
+    /// Writes config.json in `dir`. The text goes to a temporary file that then replaces the old
+    /// one, so neither a crash in the middle nor the tray icon reading at that moment can meet
+    /// half a settings file (which would read as "no settings").
+    fn save_in(&self, dir: &Path) {
+        let _ = fs::create_dir_all(dir);
+        let Ok(s) = serde_json::to_string_pretty(self) else { return };
+        let file = dir.join("config.json");
+        let tmp = dir.join(format!("config.json.{}.tmp", std::process::id()));
+        if fs::write(&tmp, &s).and_then(|()| fs::rename(&tmp, &file)).is_err() {
+            let _ = fs::remove_file(&tmp);
+            let _ = fs::write(&file, s);
         }
     }
 }
@@ -508,6 +519,22 @@ mod tests {
         assert_eq!((c.sort_column, c.sort_desc, c.volume), (SortColumn::Name, true, 40));
         assert_eq!((c.date_format.as_str(), c.file_pattern.as_str()), (DEFAULT_DATE_FORMAT, DEFAULT_FILE_PATTERN));
         assert!(c.year_folders && c.auto_open);
+    }
+
+    #[test]
+    fn saving_replaces_the_file_and_leaves_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("photosort-save-test-{}", std::process::id())).join("PhotoSort");
+        let _ = fs::remove_dir_all(&dir);
+        let mut c = Config::default();
+        c.save_in(&dir); // makes the folder
+        c.library_root = r"D:\Photos".into();
+        c.brands = vec!["Acme".into()];
+        c.save_in(&dir); // replaces the file
+        let text = fs::read_to_string(dir.join("config.json")).unwrap();
+        let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+        assert_eq!(text, serde_json::to_string_pretty(&c).unwrap());
+        assert_eq!(names, ["config.json"]);
     }
 
     #[test]
