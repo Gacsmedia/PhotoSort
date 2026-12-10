@@ -37,6 +37,9 @@ pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semibold".into()))
 }
 
+/// Bahnschrift is drawn this much lower (a share of its size) to sit level with the other fonts.
+pub const FIGURES_DROP: f32 = 0.22;
+
 /// Bahnschrift, for counts, sizes, dates and times.
 pub fn figures(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("figures".into()))
@@ -58,7 +61,7 @@ pub fn install(ctx: &egui::Context) {
     let numbers = loaded("figures", "bahnschrift.ttf");
     // Bahnschrift sits higher in its line than Segoe UI: lower it so figures share the text's baseline
     if let Some(data) = fonts.font_data.get_mut("figures") {
-        Arc::make_mut(data).tweak.y_offset_factor = 0.22;
+        Arc::make_mut(data).tweak.y_offset_factor = FIGURES_DROP;
     }
     // egui's own fonts stay behind as a fallback for symbols
     let base = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();

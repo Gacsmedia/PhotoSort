@@ -3,7 +3,7 @@
 use crate::config::{self, Config};
 use crate::scan::Kind;
 use chrono::{Datelike, NaiveDate};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File, FileTimes};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -688,7 +688,8 @@ pub enum Msg {
 }
 
 /// Copies everything on a background thread. `wake` is called whenever a message is sent.
-pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, wake: impl Fn() + Send + 'static) -> Receiver<Msg> {
+/// While `pause` is set the copy waits (after the block it is writing); `cancel` ends the wait.
+pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, pause: Arc<AtomicBool>, wake: impl Fn() + Send + 'static) -> Receiver<Msg> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let log = config::import_log_path();
@@ -696,6 +697,7 @@ pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, wake: impl Fn() + Sen
         // None: nothing reported yet. (Subtracting from Instant::now() can panic right after boot.)
         let mut last_report: Option<Instant> = None;
         for p in &files {
+            wait_while_paused(&pause, &cancel);
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
@@ -708,6 +710,7 @@ pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, wake: impl Fn() + Sen
                     let _ = tx.send(Msg::Progress { bytes_done, file: name.clone() });
                     wake();
                 }
+                wait_while_paused(&pause, &cancel);
             });
             match result {
                 Ok(()) => {
@@ -730,6 +733,33 @@ pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, wake: impl Fn() + Sen
         wake();
     });
     rx
+}
+
+fn wait_while_paused(pause: &AtomicBool, cancel: &AtomicBool) {
+    while pause.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Removes files this import copied, then the folders that are empty because of it (never `root`
+/// itself or anything outside it). Returns how many files were removed.
+pub fn delete_copied(files: &[PathBuf], root: &Path) -> usize {
+    let mut removed = 0;
+    let mut dirs = BTreeSet::new();
+    for f in files {
+        if fs::remove_file(f).is_ok() {
+            removed += 1;
+        }
+        let mut dir = f.parent();
+        while let Some(d) = dir.filter(|d| *d != root && d.starts_with(root)) {
+            dirs.insert(d.to_path_buf());
+            dir = d.parent();
+        }
+    }
+    for d in dirs.iter().rev() {
+        let _ = fs::remove_dir(d); // deepest first; a folder that still holds something stays
+    }
+    removed
 }
 
 fn read_full(f: &mut File, buf: &mut [u8]) -> io::Result<usize> {
@@ -824,6 +854,28 @@ pub fn copy_verified(src: &Path, dst: &Path, cancel: &AtomicBool, on_bytes: &mut
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deleting_copied_files_keeps_everything_else() {
+        let root = std::env::temp_dir().join(format!("photosort-delete-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let new = root.join("2026").join("12.05.2026 New").join("PHOTOS");
+        let old = root.join("2026").join("12.01.2026 Old").join("PHOTOS");
+        fs::create_dir_all(&new).unwrap();
+        fs::create_dir_all(&old).unwrap();
+        let copied = vec![new.join("A-P-0001.ARW"), new.join("A-P-0002.ARW"), old.join("A-P-0007.ARW")];
+        for f in &copied {
+            fs::write(f, b"x").unwrap();
+        }
+        fs::write(old.join("A-P-0006.ARW"), b"earlier").unwrap();
+
+        assert_eq!(delete_copied(&copied, &root), 3);
+        assert!(!root.join("2026").join("12.05.2026 New").exists()); // empty folders go
+        assert!(old.join("A-P-0006.ARW").exists() && !old.join("A-P-0007.ARW").exists());
+        assert!(root.exists());
+        assert_eq!(delete_copied(&copied, &root), 0); // already gone: nothing else is touched
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn names_and_continued_numbering() {

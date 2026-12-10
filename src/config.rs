@@ -384,11 +384,38 @@ pub fn append_imported(log: &Path, key: &str, dest: &Path) {
     }
 }
 
+/// Takes copies that were deleted again out of the log.
+pub fn forget_imported(log: &Path, dests: &[PathBuf]) {
+    let Ok(text) = fs::read_to_string(log) else { return };
+    let gone: std::collections::HashSet<String> = dests.iter().map(|d| d.display().to_string()).collect();
+    let kept: String =
+        text.lines().filter(|l| l.split_once('\t').is_none_or(|(_, d)| !gone.contains(d))).map(|l| format!("{l}\n")).collect();
+    let tmp = log.with_extension(format!("tsv.{}.tmp", std::process::id()));
+    if fs::write(&tmp, kept).is_ok() && fs::rename(&tmp, log).is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     // Tests must never call Config::save or Config::add_brand: they write the real settings file.
+
+    #[test]
+    fn deleted_copies_leave_the_import_log() {
+        let dir = std::env::temp_dir().join(format!("photosort-forget-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let log = dir.join("imported.tsv");
+        let (a, b, c) = (PathBuf::from(r"D:\Lib\a.ARW"), PathBuf::from(r"D:\Lib\b.ARW"), PathBuf::from(r"D:\Lib\c.ARW"));
+        append_imported(&log, "key-a", &a);
+        append_imported(&log, "key-b", &b);
+        append_imported(&log, "key-c", &c);
+        forget_imported(&log, &[b]);
+        assert_eq!(fs::read_to_string(&log).unwrap(), "key-a\tD:\\Lib\\a.ARW\nkey-c\tD:\\Lib\\c.ARW\n");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1); // no temporary file left
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn default_settings_file_is_unchanged() {

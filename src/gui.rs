@@ -67,6 +67,14 @@ enum ScanMsg {
 struct Copying {
     rx: Receiver<copy::Msg>,
     cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
+    /// Since when the import is paused (the user is choosing how to go on).
+    paused_at: Option<Instant>,
+    /// Delete what was copied once the copy thread has stopped.
+    delete: bool,
+    /// Every file copied so far, and the main folder they are under.
+    copied: Vec<PathBuf>,
+    root: PathBuf,
     total: u64,
     done: u64,
     files_total: usize,
@@ -80,6 +88,8 @@ struct Finished {
     copied: usize,
     bytes: u64,
     cancelled: bool,
+    /// Copied files that were deleted again, at the user's choice.
+    deleted: usize,
     errors: Vec<String>,
     folders: Vec<PathBuf>,
 }
@@ -386,13 +396,15 @@ impl App {
                         }
                         copy::Msg::Copied { src, dst, main } => {
                             c.files_done += 1;
+                            c.copied.push(dst.clone());
                             if main {
                                 copied.push((src, dst));
                             }
                         }
                         copy::Msg::Error(e) => c.errors.push(e),
                         copy::Msg::Finished { copied, bytes, cancelled } => {
-                            copy_done = Some((copied, bytes, cancelled, std::mem::take(&mut c.errors)))
+                            let delete = c.delete.then(|| (std::mem::take(&mut c.copied), c.root.clone()));
+                            copy_done = Some((copied, bytes, cancelled, std::mem::take(&mut c.errors), delete))
                         }
                     }
                 }
@@ -411,10 +423,17 @@ impl App {
                 t.image = Some(image.map_err(|_| ()));
             }
         }
-        if let Some((copied, bytes, cancelled, errors)) = copy_done {
+        if let Some((copied, bytes, cancelled, errors, delete)) = copy_done {
+            let mut deleted = 0;
+            if let Some((files, root)) = delete {
+                deleted = copy::delete_copied(&files, &root);
+                config::forget_imported(&config::import_log_path(), &files);
+                self.thumbs.clear();
+                self.folders.retain(|f| f.exists());
+            }
             self.mark_from_log();
             let folders = std::mem::take(&mut self.folders);
-            self.phase = Phase::Done(Finished { copied, bytes, cancelled, errors, folders });
+            self.phase = Phase::Done(Finished { copied, bytes, cancelled, deleted, errors, folders });
             self.close_blocked = false;
         }
         let mut lib_done = false;
@@ -996,7 +1015,7 @@ impl App {
         let mut added_brand: Option<(usize, String)> = None;
         let groups = &mut self.groups;
         let new_brand = &mut self.new_brand;
-        let modal = egui::Modal::new(egui::Id::unique("photosort-import")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("photosort-import")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_width(780.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Import").font(theme::semibold(22.0)));
@@ -1202,13 +1221,19 @@ impl App {
         let total = planned.iter().map(|p| p.size).sum();
         let files_total = planned.len();
         let cancel = Arc::new(AtomicBool::new(false));
+        let pause = Arc::new(AtomicBool::new(false));
         let ctx = self.ctx.clone();
-        let rx = copy::start(planned, cancel.clone(), move || ctx.request_repaint());
+        let rx = copy::start(planned, cancel.clone(), pause.clone(), move || ctx.request_repaint());
         self.thumbs.clear();
         self.progress_open = true;
         self.phase = Phase::Copying(Copying {
             rx,
             cancel,
+            pause,
+            paused_at: None,
+            delete: false,
+            copied: Vec::new(),
+            root,
             total,
             done: 0,
             files_total,
@@ -1241,28 +1266,29 @@ impl App {
         if !self.progress_open || !matches!(self.phase, Phase::Copying(_) | Phase::Done(_)) {
             return;
         }
-        let (mut cancel, mut close_app, mut back) = (false, false, false);
+        let (mut close_app, mut back) = (false, false);
+        // Some(true): pause and ask; Some(false): continue.
+        let mut pause: Option<bool> = None;
+        // Some(delete): stop the import, deleting what was copied or keeping it.
+        let mut stop: Option<bool> = None;
         let mut open: Option<PathBuf> = None;
         let close_blocked = self.close_blocked;
-        let modal = egui::Modal::new(egui::Id::unique("photosort-progress")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("photosort-progress")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_width(760.0);
-            let big = |s: String| RichText::new(s).font(theme::figures(36.0)).color(theme::TEXT);
             let small = |s: String| RichText::new(s).font(theme::figures(15.0)).color(MUTED);
             match &self.phase {
                 Phase::Copying(c) => {
                     let frac = if c.total > 0 { c.done as f32 / c.total as f32 } else { 0.0 };
-                    let secs = c.started.elapsed().as_secs_f64().max(0.1);
+                    let paused = c.paused_at.is_some();
+                    let secs = c.paused_at.unwrap_or_else(Instant::now).duration_since(c.started).as_secs_f64().max(0.1);
                     let speed = c.done as f64 / secs;
                     let left = if speed > 1.0 { c.total.saturating_sub(c.done) as f64 / speed } else { 0.0 };
-                    ui.label(RichText::new("Importing").font(theme::semibold(22.0)));
+                    ui.label(RichText::new(if paused { "Import paused" } else { "Importing" }).font(theme::semibold(22.0)));
                     ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        ui.label(big(c.files_done.to_string()));
-                        ui.label(small(format!("of {} files", c.files_total)));
-                        ui.with_layout(Layout::right_to_left(Align::Max), |ui| {
-                            ui.label(small(format!("{} of {}", fmt_size(c.done), fmt_size(c.total))));
-                        });
-                    });
+                    let y = figure_line(ui, &format!("{}/{}", c.files_done, c.files_total), "files copied");
+                    let sizes = format!("{} of {}", fmt_size(c.done), fmt_size(c.total));
+                    let sizes = ui.painter().layout_no_wrap(sizes, theme::figures(15.0), MUTED);
+                    ui.painter().galley(egui::pos2(ui.max_rect().right() - sizes.size().x, y), sizes, MUTED);
                     ui.add_space(6.0);
                     theme::progress(ui, frac);
                     ui.add_space(6.0);
@@ -1288,10 +1314,27 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.add(egui::Button::new("Cancel import").min_size(vec2(120.0, 36.0)).corner_radius(4.0)).clicked() {
-                                cancel = true;
+                            let plain = |text: &str, width: f32| egui::Button::new(text).min_size(vec2(width, 36.0)).corner_radius(4.0);
+                            if !paused {
+                                if ui.add(plain("Cancel import", 120.0)).clicked() {
+                                    pause = Some(true);
+                                }
+                                return;
                             }
-                            ui.label(RichText::new("Files already copied stay where they are.").small().color(MUTED));
+                            if ui.add(theme::primary("Continue").min_size(vec2(110.0, 36.0))).clicked() {
+                                pause = Some(false);
+                            }
+                            if ui.add(plain("Stop", 80.0)).on_hover_text("The files copied so far stay where they are").clicked() {
+                                stop = Some(false);
+                            }
+                            if ui
+                                .add(plain("Stop and delete copied files", 0.0))
+                                .on_hover_text("Removes the files this import copied. The card is not changed.")
+                                .clicked()
+                            {
+                                stop = Some(true);
+                            }
+                            ui.label(RichText::new(format!("{} files copied so far.", c.files_done)).color(MUTED));
                         });
                     });
                 }
@@ -1305,18 +1348,23 @@ impl App {
                     };
                     ui.label(RichText::new(title).font(theme::semibold(22.0)));
                     ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        ui.label(big(d.copied.to_string()));
-                        ui.label(small(format!("files copied and verified  {}", fmt_size(d.bytes))));
-                    });
-                    let note = if d.cancelled {
+                    if d.deleted > 0 {
+                        figure_line(ui, &d.deleted.to_string(), "copied files deleted again");
+                    } else {
+                        figure_line(ui, &d.copied.to_string(), &format!("files copied and verified  {}", fmt_size(d.bytes)));
+                    }
+                    let note = if d.deleted > 0 {
+                        "Nothing from this import is left in your folders. The card was not changed."
+                    } else if d.cancelled {
                         "The files copied before you cancelled are complete and checked."
                     } else {
                         "The card was not changed, so you can take it out."
                     };
                     ui.label(RichText::new(note).color(MUTED));
                     ui.add_space(14.0);
-                    thumb_grid(ui, &self.thumbs);
+                    if d.deleted == 0 {
+                        thumb_grid(ui, &self.thumbs);
+                    }
                     if !d.errors.is_empty() {
                         ui.add_space(10.0);
                         egui::ScrollArea::vertical().max_height(90.0).show(ui, |ui| {
@@ -1352,8 +1400,19 @@ impl App {
         if modal.should_close() && matches!(self.phase, Phase::Done(_)) {
             back = true;
         }
-        if cancel && let Phase::Copying(c) = &self.phase {
-            c.cancel.store(true, Ordering::Relaxed);
+        if let Phase::Copying(c) = &mut self.phase {
+            if let Some(p) = pause {
+                c.pause.store(p, Ordering::Relaxed);
+                if p {
+                    c.paused_at = Some(Instant::now());
+                } else if let Some(t) = c.paused_at.take() {
+                    c.started += t.elapsed(); // the pause does not count for speed and time left
+                }
+            }
+            if let Some(delete) = stop {
+                c.delete = delete;
+                c.cancel.store(true, Ordering::Relaxed);
+            }
         }
         if let Some(f) = open {
             let _ = std::process::Command::new("explorer").arg(f).spawn();
@@ -2412,10 +2471,13 @@ impl App {
             Phase::Copying(c) => {
                 let pct = if c.total > 0 { c.done as f64 * 100.0 / c.total as f64 } else { 0.0 };
                 ui.spinner();
-                ui.label(RichText::new(format!("Importing  {pct:.0}%")).color(MUTED));
+                let what = if c.paused_at.is_some() { "Import paused" } else { "Importing" };
+                ui.label(RichText::new(format!("{what}  {pct:.0}%")).color(MUTED));
             }
             Phase::Done(d) => {
-                let msg = if d.cancelled {
+                let msg = if d.deleted > 0 {
+                    format!("Import cancelled. {} copied files were deleted again.", d.deleted)
+                } else if d.cancelled {
                     format!("Import cancelled after {} files.", d.copied)
                 } else if d.errors.is_empty() {
                     format!("{} files imported. The card was not changed.", d.copied)
@@ -2491,6 +2553,29 @@ impl eframe::App for App {
         }
         self.mpv = None; // stops the mpv process
     }
+}
+
+/// The frame of the import and progress dialogs: room between the edge and the content.
+fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24))
+}
+
+/// A big figure and the words after it, standing on the same baseline. The words start where the
+/// widest figure of that length would end, so they stay put while the digits change.
+/// Returns the top at which more small text sits on that baseline too.
+fn figure_line(ui: &mut egui::Ui, figure: &str, words: &str) -> f32 {
+    let big = |s: String| ui.painter().layout_no_wrap(s, theme::figures(36.0), theme::TEXT);
+    let ascent = |g: &egui::Galley| g.rows.first().and_then(|r| r.glyphs.first()).map_or(0.0, |g| g.font_ascent);
+    let digit = ('0'..='9').map(|c| big(c.to_string()).size().x).fold(0.0, f32::max);
+    let widest: f32 = figure.chars().map(|c| if c.is_ascii_digit() { digit } else { big(c.to_string()).size().x }).sum();
+    let number = big(figure.to_string());
+    let words = ui.painter().layout_no_wrap(words.to_string(), theme::figures(15.0), MUTED);
+    let (rect, _) = ui.allocate_exact_size(vec2(widest + 8.0 + words.size().x, number.size().y), egui::Sense::hover());
+    // The font's own drop grows with its size and is not part of the ascent.
+    let y = rect.top() + ascent(&number) - ascent(&words) + (36.0 - 15.0) * theme::FIGURES_DROP;
+    ui.painter().galley(rect.min, number, theme::TEXT);
+    ui.painter().galley(egui::pos2(rect.left() + widest + 8.0, y), words, MUTED);
+    y
 }
 
 pub fn fmt_size(bytes: u64) -> String {
