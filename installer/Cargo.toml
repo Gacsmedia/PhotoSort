@@ -29,3 +29,7 @@ windows-sys = { version = "0.101.0", features = [
 
 [build-dependencies]
 miniz_oxide = "0.8"
+
+[lints.clippy]
+# every unsafe block says why it is sound
+undocumented_unsafe_blocks = "warn"
