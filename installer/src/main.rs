@@ -31,23 +31,29 @@ struct Packed {
     data: &'static [u8],
 }
 
-fn packed() -> Vec<Packed> {
-    let mut at = 4; // after "PSPK"
-    let mut take = |n: usize| -> &'static [u8] {
-        let s = &PAYLOAD[at..at + n];
-        at += n;
-        s
+fn packed() -> Result<Vec<Packed>, String> {
+    parse(PAYLOAD).ok_or_else(|| "This setup file is damaged. Download it again.".to_string())
+}
+
+/// The files in a payload. None when it is cut short or is not a payload: a damaged download
+/// must end in a message, not in a setup window that stops responding.
+fn parse(payload: &'static [u8]) -> Option<Vec<Packed>> {
+    let mut rest = payload.strip_prefix(b"PSPK")?;
+    let mut take = |n: usize| -> Option<&'static [u8]> {
+        let (head, tail) = rest.split_at_checked(n)?;
+        rest = tail;
+        Some(head)
     };
-    let count = u32::from_le_bytes(take(4).try_into().unwrap());
-    (0..count)
-        .map(|_| {
-            let n = u16::from_le_bytes(take(2).try_into().unwrap()) as usize;
-            let name = std::str::from_utf8(take(n)).unwrap();
-            let size = u64::from_le_bytes(take(8).try_into().unwrap());
-            let len = u64::from_le_bytes(take(8).try_into().unwrap()) as usize;
-            Packed { name, size, data: take(len) }
-        })
-        .collect()
+    let count = u32::from_le_bytes(take(4)?.try_into().ok()?);
+    let mut files = Vec::new();
+    for _ in 0..count {
+        let n = u16::from_le_bytes(take(2)?.try_into().ok()?) as usize;
+        let name = std::str::from_utf8(take(n)?).ok()?;
+        let size = u64::from_le_bytes(take(8)?.try_into().ok()?);
+        let len = usize::try_from(u64::from_le_bytes(take(8)?.try_into().ok()?)).ok()?;
+        files.push(Packed { name, size, data: take(len)? });
+    }
+    Some(files)
 }
 
 /// A file that was just in use can stay locked for a moment after its program has closed.
@@ -65,7 +71,7 @@ fn write(path: &Path, data: &[u8]) -> Result<(), String> {
 
 /// Writes PhotoSort's files into `dir`, and the list of them that uninstalling goes by.
 fn unpack(dir: &Path, progress: &dyn Fn(f32, &str)) -> Result<(), String> {
-    let files = packed();
+    let files = packed()?;
     let total = files.iter().map(|f| f.size).sum::<u64>().max(1);
     let mut done = 0;
     let mut names = String::new();
@@ -101,7 +107,7 @@ fn install(o: &Options, progress: &dyn Fn(f32, &str)) -> Result<(), String> {
     let exe = o.dir.join("photosort.exe");
     let exe_text = exe.display().to_string();
     let key = winsys::UNINSTALL_KEY;
-    let kb = packed().iter().map(|f| f.size).sum::<u64>() / 1024;
+    let kb = packed()?.iter().map(|f| f.size).sum::<u64>() / 1024;
     let listed = winsys::set_string(key, "DisplayName", "PhotoSort")
         && winsys::set_string(key, "DisplayVersion", VERSION)
         && winsys::set_string(key, "DisplayIcon", &format!("{exe_text},0"))
@@ -353,4 +359,42 @@ fn main() {
         ..Default::default()
     };
     let _ = eframe::run_native("PhotoSort Setup", options, Box::new(|cc| Ok(Box::new(Setup::new(cc)))));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_packed_files_are_all_there() {
+        let files = packed().unwrap();
+        assert!(files.iter().any(|f| f.name == "photosort.exe"));
+        for f in &files {
+            let data = miniz_oxide::inflate::decompress_to_vec(f.data).unwrap();
+            assert_eq!(data.len() as u64, f.size, "{}", f.name);
+        }
+    }
+
+    #[test]
+    fn a_damaged_payload_is_refused() {
+        // one file "a" holding the packed bytes [1, 2, 3], said to unpack to 9 bytes
+        let mut good = b"PSPK".to_vec();
+        good.extend(1u32.to_le_bytes());
+        good.extend(1u16.to_le_bytes());
+        good.extend(b"a");
+        good.extend(9u64.to_le_bytes());
+        good.extend(3u64.to_le_bytes());
+        good.extend([1, 2, 3]);
+        let good: &'static [u8] = good.leak();
+        let files = parse(good).unwrap();
+        assert_eq!((files.len(), files[0].name, files[0].size, files[0].data), (1, "a", 9, &[1u8, 2, 3][..]));
+        // cut short anywhere, or not a payload at all
+        for cut in 0..good.len() {
+            assert!(parse(&good[..cut]).is_none(), "cut at {cut}");
+        }
+        assert!(parse(b"XXXX\0\0\0\0").is_none());
+        let mut huge = good.to_vec();
+        huge[19..27].copy_from_slice(&u64::MAX.to_le_bytes()); // a length far past the end
+        assert!(parse(huge.leak()).is_none());
+    }
 }
