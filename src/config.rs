@@ -6,7 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct Config {
     /// Main folder; by default projects go to <main>\YEAR\MM.DD.YYYY Project\PHOTOS|VIDEOS.
     #[serde(default)]

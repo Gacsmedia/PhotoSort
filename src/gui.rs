@@ -1641,7 +1641,7 @@ impl App {
         if self.autostart.is_none() {
             self.autostart = Some(crate::tray::autostart_enabled());
         }
-        let before = serde_json::to_string(&self.cfg).unwrap_or_default();
+        let before = self.cfg.clone();
         let (mut regroup, mut recheck) = (false, false);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width((ui.available_width() - SCROLL_GAP).min(900.0));
@@ -1802,7 +1802,7 @@ impl App {
             }
             ui.add_space(20.0);
         });
-        if serde_json::to_string(&self.cfg).unwrap_or_default() != before {
+        if self.cfg != before {
             self.cfg.save();
             self.refresh_date_texts();
             self.refresh_list_dates();
