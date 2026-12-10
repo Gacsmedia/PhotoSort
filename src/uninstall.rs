@@ -11,6 +11,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 fn message(text: &str, style: u32) -> i32 {
     let (t, c) = (wide(text), wide("Remove PhotoSort"));
+    // SAFETY: `t` and `c` are NUL-terminated and outlive the call; no owner window.
     unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), style) }
 }
 

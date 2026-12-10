@@ -295,6 +295,7 @@ impl App {
         if let Some(h) = hwnd {
             use windows_sys::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
             let round = DWMWCP_ROUND;
+            // SAFETY: `h` is this window's own handle, just taken from eframe; `round` is an i32 that outlives the call and 4 is its size.
             unsafe { DwmSetWindowAttribute(h as _, DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&round as *const i32).cast(), 4) };
         }
         let logo =
@@ -2510,6 +2511,7 @@ fn free_space(dir: &str) -> Option<u64> {
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let w = wide(dir);
     let mut free = 0u64;
+    // SAFETY: `w` is a NUL-terminated path that outlives the call; `free` is a valid u64 to write to; the other outputs may be null.
     let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
     (ok != 0).then_some(free)
 }
@@ -3049,7 +3051,9 @@ fn windows_datetime(t: chrono::NaiveDateTime) -> String {
         wMilliseconds: 0,
     };
     let (mut d, mut h) = ([0u16; 80], [0u16; 80]);
+    // SAFETY: `st` is a filled-in SYSTEMTIME; `d` holds the 80 characters passed as its size; null means the user's locale and default format.
     let nd = unsafe { GetDateFormatEx(std::ptr::null(), DATE_SHORTDATE, &st, std::ptr::null(), d.as_mut_ptr(), 80, std::ptr::null()) };
+    // SAFETY: as above, with `h` and its 80 characters.
     let nt = unsafe { GetTimeFormatEx(std::ptr::null(), 0, &st, std::ptr::null(), h.as_mut_ptr(), 80) };
     if nd <= 1 || nt <= 1 {
         return t.format("%m.%d.%Y %H:%M:%S").to_string();

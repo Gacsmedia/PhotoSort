@@ -44,6 +44,7 @@ fn main() {
 }
 
 fn print_plan(path: Option<&str>) {
+    // SAFETY: no pointers; AttachConsole only fails (ignored) when there is no parent console.
     unsafe { windows_sys::Win32::System::Console::AttachConsole(u32::MAX) };
     let Some(path) = path else {
         println!("usage: photosort plan <card or folder>");

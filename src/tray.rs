@@ -29,12 +29,14 @@ pub fn card_drives() -> Vec<PathBuf> {
 
 /// Removable drives with a card in: camera cards only, or any.
 fn drives(detect: CardDetect) -> Vec<PathBuf> {
+    // SAFETY: no arguments.
     let mask = unsafe { GetLogicalDrives() };
     (0..26u32)
         .filter(|i| mask & (1 << i) != 0)
         .filter_map(|i| {
             let root = format!("{}:\\", (b'A' + i as u8) as char);
             let w = wide(&root);
+            // SAFETY: `w` is a NUL-terminated path that outlives the call.
             if unsafe { GetDriveTypeW(w.as_ptr()) } != DRIVE_REMOVABLE {
                 return None;
             }
@@ -88,6 +90,7 @@ fn pick_main_folder() {
 pub fn autostart_enabled() -> bool {
     let (key, value) = (wide(RUN_KEY), wide(RUN_VALUE));
     let mut size = 0u32;
+    // SAFETY: `key` and `value` are NUL-terminated and outlive the call; with a null buffer only `size` is written.
     unsafe {
         RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), &mut size)
             == 0
@@ -96,6 +99,7 @@ pub fn autostart_enabled() -> bool {
 
 pub fn set_autostart(on: bool) -> bool {
     let (key, value) = (wide(RUN_KEY), wide(RUN_VALUE));
+    // SAFETY: `key`, `value` and `data` are NUL-terminated and outlive the calls; the size passed is `data`'s size in bytes.
     unsafe {
         if on {
             let Ok(exe) = std::env::current_exe() else { return false };
@@ -108,9 +112,12 @@ pub fn set_autostart(on: bool) -> bool {
 }
 
 pub fn run(autostart: bool) {
+    // SAFETY: no pointers; sets a per-process flag.
     unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) }; // no "insert a disk" popups for empty readers
     let name = wide("Local\\PhotoSortTray");
+    // SAFETY: `name` is NUL-terminated and outlives the call. The handle is kept for the life of the process on purpose.
     let _mutex = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+    // SAFETY: no arguments; read right after CreateMutexW, before any other system call.
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         // Already in the tray: started again by hand, so open the card that is in.
         let mut windows = HashMap::new();
@@ -150,10 +157,14 @@ pub fn run(autostart: bool) {
         }
     }
 
+    // SAFETY: a thread timer without a window or callback: it only posts WM_TIMER to this thread's queue.
     unsafe { SetTimer(std::ptr::null_mut(), 0, 500, None) };
     let mut ticks = 0u32;
+    // SAFETY: MSG is plain data (integers and pointers); all-zero is a valid value.
     let mut msg: MSG = unsafe { std::mem::zeroed() };
+    // SAFETY: `msg` is a valid MSG to write to; the two calls below get the message it just filled in.
     while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
+        // SAFETY: `msg` was just filled in by GetMessageW.
         unsafe {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);

@@ -59,6 +59,8 @@ pub struct Mpv {
 fn create_child(parent: isize) -> Result<isize, String> {
     static REGISTER: Once = Once::new();
     let class = wide("PhotoSortVideo");
+    // SAFETY: plain Win32 window calls on the UI thread. `class` (NUL-terminated) and `wc` outlive the calls that
+    // read them; `parent` is the app window's handle from eframe; `hwnd` is checked before it is used.
     unsafe {
         let instance = GetModuleHandleW(std::ptr::null());
         REGISTER.call_once(|| {
@@ -131,6 +133,7 @@ impl Mpv {
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| {
+                // SAFETY: `hwnd` was created above on this thread and is not used again.
                 unsafe { DestroyWindow(hwnd as _) };
                 format!("Could not start mpv: {e}")
             })?;
@@ -226,8 +229,10 @@ impl Mpv {
         match rect {
             Some(r) if r != self.rect || !self.visible => {
                 if self.hole.take().is_some() {
+                    // SAFETY: `self.hwnd` is the child window this struct owns; a null region removes the cut-out.
                     unsafe { SetWindowRgn(self.hwnd as _, std::ptr::null_mut(), 0) };
                 }
+                // SAFETY: `self.hwnd` is the child window this struct owns; no pointers besides the null "insert after".
                 unsafe {
                     SetWindowPos(
                         self.hwnd as _,
@@ -243,6 +248,7 @@ impl Mpv {
                 self.visible = true;
             }
             None if self.visible => {
+                // SAFETY: `self.hwnd` is the child window this struct owns.
                 unsafe { ShowWindow(self.hwnd as _, SW_HIDE) };
                 self.visible = false;
             }
@@ -259,6 +265,8 @@ impl Mpv {
             return;
         }
         self.hole = hole;
+        // SAFETY: the two regions are created here; `cut` is deleted after use and `all` is handed to the window,
+        // which owns it from then on (so it is not deleted here).
         unsafe {
             match hole {
                 Some([x0, y0, x1, y1]) => {
@@ -279,6 +287,7 @@ impl Mpv {
 impl Drop for Mpv {
     fn drop(&mut self) {
         let _ = self.process.kill();
+        // SAFETY: `self.hwnd` was created by `create_child` on the UI thread, where the struct is also dropped; nothing uses it afterwards.
         unsafe { DestroyWindow(self.hwnd as _) };
     }
 }

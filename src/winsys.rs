@@ -40,6 +40,8 @@ pub struct Running {
 pub fn running(name: &str) -> Vec<Running> {
     let me = std::process::id();
     let mut out = Vec::new();
+    // SAFETY: the snapshot handle is checked, used only here and closed. PROCESSENTRY32W is plain data, so
+    // all-zero is valid, and dwSize is set as the API requires. szExeFile is read only up to its NUL.
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
@@ -63,6 +65,8 @@ pub fn running(name: &str) -> Vec<Running> {
 }
 
 fn exe_path(pid: u32) -> Option<PathBuf> {
+    // SAFETY: the handle is checked and closed. `len` starts as the size of `buf` and comes back as the
+    // number of characters written, so the slice stays inside `buf`.
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
@@ -78,6 +82,7 @@ fn exe_path(pid: u32) -> Option<PathBuf> {
 
 /// Ends a program and waits up to 3 seconds for it to be gone.
 pub fn end(pid: u32) -> bool {
+    // SAFETY: the handle is checked, used only here and closed.
     unsafe {
         let h = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, pid);
         if h.is_null() {
@@ -113,6 +118,8 @@ pub fn close_photosort() {
 }
 
 fn known_folder(id: &GUID) -> Option<PathBuf> {
+    // SAFETY: on success `p` is a NUL-terminated string from the system: it is read up to the NUL, copied,
+    // and freed with CoTaskMemFree as the API requires. It is not used after that.
     unsafe {
         let mut p: *mut u16 = std::ptr::null_mut();
         if SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut p) != 0 || p.is_null() {
@@ -158,11 +165,13 @@ pub fn make_shortcut(link: &Path, target: &Path) -> bool {
 
 pub fn set_string(key: &str, name: &str, value: &str) -> bool {
     let (k, n, v) = (wide(key), wide(name), wide(value));
+    // SAFETY: `k`, `n` and `v` are NUL-terminated and outlive the call; the size is `v`'s size in bytes.
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr(), REG_SZ, v.as_ptr().cast(), (v.len() * 2) as u32) == 0 }
 }
 
 pub fn set_dword(key: &str, name: &str, value: u32) -> bool {
     let (k, n) = (wide(key), wide(name));
+    // SAFETY: `k` and `n` are NUL-terminated; `value` is a u32 that outlives the call and 4 is its size.
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr(), REG_DWORD, (&value as *const u32).cast(), 4) == 0 }
 }
 
@@ -170,6 +179,8 @@ pub fn get_string(key: &str, name: &str) -> Option<String> {
     let (k, n) = (wide(key), wide(name));
     let mut buf = vec![0u16; 2048];
     let mut size = (buf.len() * 2) as u32;
+    // SAFETY: `size` is the size of `buf` in bytes, so the system writes inside it (a longer value fails with
+    // "more data"); RRF_RT_REG_SZ makes sure that what comes back is NUL-terminated.
     let ok = unsafe {
         RegGetValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut size)
             == 0
@@ -182,10 +193,12 @@ pub fn get_string(key: &str, name: &str) -> Option<String> {
 
 pub fn delete_value(key: &str, name: &str) -> bool {
     let (k, n) = (wide(key), wide(name));
+    // SAFETY: `k` and `n` are NUL-terminated and outlive the call.
     unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr()) == 0 }
 }
 
 pub fn delete_key(key: &str) -> bool {
     let k = wide(key);
+    // SAFETY: `k` is NUL-terminated and outlives the call.
     unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, k.as_ptr()) == 0 }
 }
