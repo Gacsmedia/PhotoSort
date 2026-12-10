@@ -1127,4 +1127,63 @@ mod tests {
             assert!(!format_app_date(t, f).is_empty(), "{f}");
         }
     }
+
+    #[test]
+    fn copies_whole_files_and_keeps_their_date() {
+        let root = std::env::temp_dir().join(format!("photosort-copy-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let cancel = AtomicBool::new(false);
+        let when = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_796_506_577);
+        // empty, small, exactly one block, and a little more than two blocks
+        for (n, len) in [0usize, 1, 4096, CHUNK, 2 * CHUNK + 5].into_iter().enumerate() {
+            let data: Vec<u8> = (0..len).map(|i| (i.wrapping_mul(31) >> 3) as u8).collect();
+            let src = root.join(format!("src-{n}.bin"));
+            fs::write(&src, &data).unwrap();
+            File::options().write(true).open(&src).unwrap().set_modified(when).unwrap();
+            let dst = root.join("deep").join("er").join(format!("dst-{n}.bin"));
+            let mut seen = Vec::new();
+            copy_verified(&src, &dst, &cancel, &mut |b| seen.push(b)).unwrap();
+            assert!(fs::read(&dst).unwrap() == data, "length {len}");
+            assert_eq!(fs::metadata(&dst).unwrap().modified().unwrap(), when, "the copy keeps the file's date");
+            assert_eq!(seen.iter().sum::<u64>(), len as u64);
+            assert!(seen.iter().all(|&b| b > 0 && b <= CHUNK as u64));
+            assert!(!PathBuf::from(format!("{}.part", dst.display())).exists());
+            assert!(fs::read(&src).unwrap() == data, "the source is not touched");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_copy_leaves_nothing_behind() {
+        let root = std::env::temp_dir().join(format!("photosort-copyfail-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let src = root.join("a.bin");
+        fs::write(&src, vec![7u8; 100_000]).unwrap();
+        let none = AtomicBool::new(false);
+
+        // the file is already there
+        let taken = root.join("taken.bin");
+        fs::write(&taken, b"mine").unwrap();
+        let err = copy_verified(&src, &taken, &none, &mut |_| {}).unwrap_err();
+        assert_eq!(err, format!("{} already exists, not overwriting", taken.display()));
+        assert_eq!(fs::read(&taken).unwrap(), b"mine");
+
+        // stopped by the user
+        let dst = root.join("out").join("b.bin");
+        let err = copy_verified(&src, &dst, &AtomicBool::new(true), &mut |_| {}).unwrap_err();
+        assert_eq!(err, "cancelled");
+        assert!(!dst.exists() && !PathBuf::from(format!("{}.part", dst.display())).exists());
+
+        // no such source file
+        let err = copy_verified(&root.join("missing.bin"), &dst, &none, &mut |_| {}).unwrap_err();
+        assert!(err.starts_with("cannot read: "), "{err}");
+        assert!(!dst.exists() && !PathBuf::from(format!("{}.part", dst.display())).exists());
+
+        // the folder cannot be made (a file is in the way)
+        let err = copy_verified(&src, &taken.join("sub").join("c.bin"), &none, &mut |_| {}).unwrap_err();
+        assert!(err.starts_with(&format!("cannot create {}: ", taken.join("sub").display())), "{err}");
+        let _ = fs::remove_dir_all(&root);
+    }
 }

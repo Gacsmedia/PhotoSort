@@ -186,4 +186,99 @@ mod tests {
         assert_eq!(g[0].date.to_string(), "2026-12-05");
         assert_eq!(g[1].date.to_string(), "2026-12-06");
     }
+
+    #[test]
+    fn kinds_by_extension() {
+        assert_eq!(kind_of(Path::new("a.ARW")), Some(Kind::Photo));
+        assert_eq!(kind_of(Path::new("a.jpg")), Some(Kind::Photo));
+        assert_eq!(kind_of(Path::new("a.Mp4")), Some(Kind::Video));
+        assert_eq!(kind_of(Path::new("a.XML")), None);
+        assert_eq!(kind_of(Path::new("ARW")), None);
+        assert!(is_video(Path::new("x.MOV")) && !is_video(Path::new("x.dng")));
+    }
+
+    #[test]
+    fn reads_a_card() {
+        use chrono::TimeZone;
+        let card = std::env::temp_dir().join(format!("photosort-scan-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&card);
+        let mk = |rel: &str, data: &[u8], time: Option<&str>| {
+            let p = card.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, data).unwrap();
+            if let Some(t) = time {
+                let t = NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M:%S").unwrap();
+                let t: std::time::SystemTime = chrono::Local.from_local_datetime(&t).single().unwrap().into();
+                fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+            }
+            p
+        };
+        // a RAW + JPEG pair, a lone JPEG, the same name in another folder
+        mk(r"DCIM\100MSDCF\DSC00001.JPG", b"jpeg-one", Some("2026-12-05 10:00:01"));
+        mk(r"DCIM\100MSDCF\DSC00001.ARW", b"raw1", Some("2026-12-05 10:00:00"));
+        mk(r"DCIM\100MSDCF\DSC00002.JPG", b"jpeg-two!", Some("2026-12-05 11:00:00"));
+        mk(r"DCIM\101MSDCF\DSC00001.JPG", b"other", Some("2026-12-05 12:00:00"));
+        // a clip with Sony's XML file; its thumbnail folder is not read
+        mk(r"PRIVATE\M4ROOT\CLIP\C0001.MP4", b"video", Some("2026-12-05 23:00:00"));
+        mk(r"PRIVATE\M4ROOT\CLIP\C0001M01.XML", br#"<CreationDate value="2026-12-05T09:30:00+01:00"/>"#, None);
+        mk(r"PRIVATE\M4ROOT\THMBNL\C0001T01.JPG", b"thumb", None);
+        // not photos, or hidden
+        mk(r"DCIM\notes.txt", b"x", None);
+        mk(r"DCIM\.trashed.JPG", b"x", None);
+        mk(r"DCIM\.hidden\DSC00009.JPG", b"x", None);
+
+        let calls = std::cell::RefCell::new(Vec::new());
+        let items = scan(&card, &|n| calls.borrow_mut().push(n));
+        let summary: Vec<(String, Kind, String, u64, String, Vec<String>)> = items
+            .iter()
+            .map(|i| {
+                let files = i.files.iter().map(|f| format!("{}:{}", f.0.strip_prefix(&card).unwrap().display(), f.1)).collect();
+                (i.label.clone(), i.kind, i.time.to_string(), i.size, i.key.clone(), files)
+            })
+            .collect();
+        let _ = fs::remove_dir_all(&card);
+        let row = |label: &str, kind, time: &str, size, key: &str, files: &[&str]| {
+            (label.to_string(), kind, time.to_string(), size, key.to_string(), files.iter().map(|f| f.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            summary,
+            vec![
+                row(
+                    "C0001.MP4",
+                    Kind::Video,
+                    "2026-12-05 09:30:00",
+                    5,
+                    "c0001.mp4|5|20261205093000",
+                    &[r"PRIVATE\M4ROOT\CLIP\C0001.MP4:5"]
+                ),
+                row(
+                    "DSC00001.ARW + JPG",
+                    Kind::Photo,
+                    "2026-12-05 10:00:00",
+                    12,
+                    "dsc00001.arw|4|20261205100000",
+                    &[r"DCIM\100MSDCF\DSC00001.ARW:4", r"DCIM\100MSDCF\DSC00001.JPG:8"]
+                ),
+                row(
+                    "DSC00002.JPG",
+                    Kind::Photo,
+                    "2026-12-05 11:00:00",
+                    9,
+                    "dsc00002.jpg|9|20261205110000",
+                    &[r"DCIM\100MSDCF\DSC00002.JPG:9"]
+                ),
+                row(
+                    "DSC00001.JPG",
+                    Kind::Photo,
+                    "2026-12-05 12:00:00",
+                    5,
+                    "dsc00001.jpg|5|20261205120000",
+                    &[r"DCIM\101MSDCF\DSC00001.JPG:5"]
+                ),
+            ]
+        );
+        assert!(items.iter().all(|i| i.include && !i.already));
+        assert_eq!(*calls.borrow(), vec![1, 2, 3, 4]);
+        assert!(scan(&card, &|_| {}).is_empty(), "a folder that is not there");
+    }
 }

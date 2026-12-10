@@ -301,10 +301,15 @@ pub fn app_dir() -> PathBuf {
 
 impl Config {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(app_dir().join("config.json")) else { return Config::default() };
-        let Ok(mut cfg) = serde_json::from_str::<Config>(&text) else { return Config::default() };
+        fs::read_to_string(app_dir().join("config.json")).ok().and_then(|text| Config::parse(&text)).unwrap_or_default()
+    }
+
+    /// Reads settings from the text of config.json (settings of older versions too).
+    /// None when it is not valid.
+    fn parse(text: &str) -> Option<Self> {
+        let mut cfg = serde_json::from_str::<Config>(text).ok()?;
         // Older settings had the year folder inside the folder pattern ({year}\...).
-        let json = serde_json::from_str::<serde_json::Value>(&text).unwrap_or_default();
+        let json = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
         // Older settings picked subfolders from a fixed list.
         if json.get("subfolders").is_none() {
             if let Some(old) = json.get("layout").and_then(|v| v.as_str()) {
@@ -328,7 +333,7 @@ impl Config {
                 None => cfg.year_folders = false,
             }
         }
-        cfg
+        Some(cfg)
     }
 
     pub fn save(&self) {
@@ -345,7 +350,11 @@ pub fn import_log_path() -> PathBuf {
 
 /// Every shot PhotoSort copied before: key -> where the copy went.
 pub fn load_imported() -> HashMap<String, PathBuf> {
-    fs::read_to_string(import_log_path())
+    read_imported(&import_log_path())
+}
+
+fn read_imported(log: &Path) -> HashMap<String, PathBuf> {
+    fs::read_to_string(log)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| {
@@ -361,5 +370,180 @@ pub fn append_imported(log: &Path, key: &str, dest: &Path) {
     }
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(log) {
         let _ = writeln!(f, "{key}\t{}", dest.display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Tests must never call Config::save or Config::add_brand: they write the real settings file.
+
+    #[test]
+    fn default_settings_file_is_unchanged() {
+        let expected = r#"{
+  "library_root": "",
+  "gap_hours": 3.0,
+  "brands": [],
+  "sort_column": "Date",
+  "sort_desc": false,
+  "hidden_columns": [],
+  "date_format": "MM.DD.YYYY",
+  "year_folders": true,
+  "year_from": "Shoot",
+  "folder_pattern": "{date} {project}",
+  "subfolders": [
+    "{type}"
+  ],
+  "photos_folder": "PHOTOS",
+  "videos_folder": "VIDEOS",
+  "date_range_in_name": true,
+  "range_style": "Short",
+  "file_pattern": "{brand}-{type}-{number}",
+  "photo_letter": "P",
+  "video_letter": "V",
+  "number_digits": 4,
+  "list_dates": "Windows",
+  "app_date_format": "MM.DD.YYYY HH:mm:ss",
+  "untick_imported": true,
+  "search_library": true,
+  "autoplay": true,
+  "start_muted": false,
+  "auto_open": true,
+  "detect": "Camera",
+  "volume": 100
+}"#;
+        assert_eq!(serde_json::to_string_pretty(&Config::default()).unwrap(), expected);
+        // and it reads back to the same settings
+        let back = Config::parse(expected).unwrap();
+        assert_eq!(serde_json::to_string_pretty(&back).unwrap(), expected);
+    }
+
+    #[test]
+    fn a_saved_file_reads_back() {
+        let text = r#"{"library_root":"D:\\Photos","gap_hours":4.5,"brands":["Acme","Zed"],"sort_column":"Size","sort_desc":true,
+            "hidden_columns":["Status","Type"],"date_format":"YYYY-MM-DD","year_folders":false,"year_from":"Today",
+            "folder_pattern":"{brand}\\{date} {project}","subfolders":["{day}","Day {format}"],"photos_folder":"Stills",
+            "videos_folder":"Clips","date_range_in_name":false,"range_style":"Full","file_pattern":"{project}_{number}",
+            "photo_letter":"IMG","video_letter":"MOV","number_digits":6,"list_dates":"Custom","app_date_format":"HH:mm",
+            "untick_imported":false,"search_library":false,"autoplay":false,"start_muted":true,"auto_open":false,
+            "detect":"AnyRemovable","volume":35}"#;
+        let c = Config::parse(text).unwrap();
+        assert_eq!(c.library_root, r"D:\Photos");
+        assert_eq!(c.gap_hours, 4.5);
+        assert_eq!(c.brands, ["Acme", "Zed"]);
+        assert_eq!((c.sort_column, c.sort_desc), (SortColumn::Size, true));
+        assert_eq!(c.hidden_columns, [SortColumn::Status, SortColumn::Type]);
+        assert_eq!(c.date_format, "YYYY-MM-DD");
+        assert_eq!((c.year_folders, c.year_from), (false, YearFrom::Today));
+        assert_eq!(c.folder_pattern, r"{brand}\{date} {project}");
+        assert_eq!(c.subfolders, ["{day}", "Day {format}"]);
+        assert_eq!((c.photos_folder.as_str(), c.videos_folder.as_str()), ("Stills", "Clips"));
+        assert_eq!((c.date_range_in_name, c.range_style), (false, RangeStyle::Full));
+        assert_eq!(c.file_pattern, "{project}_{number}");
+        assert_eq!((c.photo_letter.as_str(), c.video_letter.as_str(), c.number_digits), ("IMG", "MOV", 6));
+        assert_eq!((c.list_dates, c.app_date_format.as_str()), (ListDates::Custom, "HH:mm"));
+        assert_eq!((c.untick_imported, c.search_library, c.autoplay, c.start_muted, c.auto_open), (false, false, false, true, false));
+        assert_eq!((c.detect, c.volume), (CardDetect::AnyRemovable, 35));
+    }
+
+    #[test]
+    fn settings_of_older_versions_still_load() {
+        // the fixed list of layouts became free subfolders
+        let layouts = [
+            ("AllInOne", vec![]),
+            ("ByDay", vec!["{day}"]),
+            ("DayThenType", vec!["{day}", "{type}"]),
+            ("TypeThenDay", vec!["{type}", "{day}"]),
+            ("SomethingElse", vec!["{type}"]),
+        ];
+        for (old, want) in layouts {
+            let c = Config::parse(&format!(r#"{{"layout":"{old}","year_folders":true}}"#)).unwrap();
+            assert_eq!(c.subfolders, want, "{old}");
+        }
+        // "subfolders" wins over an old "layout"
+        let c = Config::parse(r#"{"layout":"ByDay","subfolders":["{format}"],"year_folders":true}"#).unwrap();
+        assert_eq!(c.subfolders, ["{format}"]);
+
+        // the year folder used to be part of the folder pattern
+        for sep in [r"\\", "/"] {
+            let c = Config::parse(&format!(r#"{{"folder_pattern":"{{year}}{sep}{{date}} {{project}}"}}"#)).unwrap();
+            assert_eq!((c.folder_pattern.as_str(), c.year_folders), ("{date} {project}", true));
+        }
+        // no year in the old pattern: no year folders
+        let c = Config::parse(r#"{"folder_pattern":"{date} {project}"}"#).unwrap();
+        assert_eq!((c.folder_pattern.as_str(), c.year_folders), ("{date} {project}", false));
+        let c = Config::parse("{}").unwrap();
+        assert!(!c.year_folders);
+        // a file that has the option keeps its pattern as it is
+        let c = Config::parse(r#"{"folder_pattern":"{year}\\{date}","year_folders":false}"#).unwrap();
+        assert_eq!((c.folder_pattern.as_str(), c.year_folders), (r"{year}\{date}", false));
+
+        // missing keys get their defaults
+        let c = Config::parse(r#"{"library_root":"D:\\Photos","year_folders":true}"#).unwrap();
+        assert_eq!(c.library_root, r"D:\Photos");
+        assert_eq!((c.gap_hours, c.number_digits, c.volume), (3.0, 4, 100));
+        assert_eq!((c.date_format.as_str(), c.file_pattern.as_str()), (DEFAULT_DATE_FORMAT, DEFAULT_FILE_PATTERN));
+        assert!(c.auto_open && c.autoplay && c.untick_imported && c.search_library && !c.start_muted);
+    }
+
+    #[test]
+    fn a_broken_settings_file_is_not_read() {
+        for text in ["", "not json", "[1,2]", r#"{"gap_hours":"three"}"#, "\u{feff}{}"] {
+            assert!(Config::parse(text).is_none(), "{text:?}");
+        }
+        // unknown keys are ignored
+        assert!(Config::parse(r#"{"no_such_option":1}"#).is_some());
+    }
+
+    #[test]
+    fn reset_keeps_folder_brands_columns_and_volume() {
+        let mut c = Config::parse(
+            r#"{"library_root":"D:\\Photos","brands":["Acme"],"hidden_columns":["Size"],"sort_column":"Name","sort_desc":true,
+                "volume":40,"date_format":"YYYY-MM-DD","year_folders":false,"auto_open":false,"file_pattern":"x{number}"}"#,
+        )
+        .unwrap();
+        c.reset_options();
+        assert_eq!((c.library_root.as_str(), c.brands.len(), c.hidden_columns.len()), (r"D:\Photos", 1, 1));
+        assert_eq!((c.sort_column, c.sort_desc, c.volume), (SortColumn::Name, true, 40));
+        assert_eq!((c.date_format.as_str(), c.file_pattern.as_str()), (DEFAULT_DATE_FORMAT, DEFAULT_FILE_PATTERN));
+        assert!(c.year_folders && c.auto_open);
+    }
+
+    #[test]
+    fn tokens_in_use() {
+        let mut c = Config::default();
+        assert!(c.uses("{brand}") && c.uses("{project}") && c.uses("{type}") && !c.uses("{day}"));
+        c.file_pattern = "IMG_{number}".into();
+        assert!(!c.uses("{brand}"));
+        c.subfolders = vec!["{brand} {day}".into()];
+        assert!(c.uses("{brand}") && c.uses("{day}"));
+        // empty patterns mean the default patterns
+        c.subfolders.clear();
+        c.file_pattern = "  ".into();
+        c.folder_pattern = String::new();
+        assert!(c.uses("{brand}") && c.uses("{project}") && c.uses("{date}"));
+    }
+
+    #[test]
+    fn import_log_lines() {
+        let dir = std::env::temp_dir().join(format!("photosort-log-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let log = dir.join("sub").join("imported.tsv");
+        assert!(read_imported(&log).is_empty(), "no file yet");
+        append_imported(&log, "dsc0001.arw|7|20261205213617", Path::new(r"D:\Photos\2026\A\Acme-P-0001.ARW"));
+        append_imported(&log, "c0001.mp4|5|20261205220000", Path::new(r"D:\Photos\2026\A\Acme-V-0001.MP4"));
+        assert_eq!(
+            fs::read_to_string(&log).unwrap(),
+            "dsc0001.arw|7|20261205213617\tD:\\Photos\\2026\\A\\Acme-P-0001.ARW\nc0001.mp4|5|20261205220000\tD:\\Photos\\2026\\A\\Acme-V-0001.MP4\n"
+        );
+        // a shot imported again: the last line counts; lines without a key or a tab are skipped
+        append_imported(&log, "dsc0001.arw|7|20261205213617", Path::new(r"E:\Again\X-P-0009.ARW"));
+        fs::write(&log, fs::read_to_string(&log).unwrap() + "no tab here\n\tno key\n\n").unwrap();
+        let map = read_imported(&log);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(map.len(), 2);
+        assert_eq!(map["dsc0001.arw|7|20261205213617"], Path::new(r"E:\Again\X-P-0009.ARW"));
+        assert_eq!(map["c0001.mp4|5|20261205220000"], Path::new(r"D:\Photos\2026\A\Acme-V-0001.MP4"));
     }
 }

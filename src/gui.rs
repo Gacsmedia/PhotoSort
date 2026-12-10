@@ -3064,6 +3064,7 @@ fn fmt_clock(secs: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use eframe::egui::{self, FontId};
 
     #[test]
@@ -3073,5 +3074,73 @@ mod tests {
         let missing: Vec<&str> =
             ["·", "…", "x"].into_iter().filter(|s| !ctx.fonts_mut(|f| f.has_glyphs(&FontId::proportional(15.0), s))).collect();
         assert!(missing.is_empty(), "missing glyphs: {missing:?}");
+    }
+
+    #[test]
+    fn sizes_and_times_as_text() {
+        let sizes = [(0, "0 KB"), (499, "0 KB"), (1_500, "2 KB"), (999_499, "999 KB"), (1_000_000, "1 MB"), (25_400_000, "25 MB")];
+        for (bytes, text) in sizes {
+            assert_eq!(fmt_size(bytes), text);
+        }
+        assert_eq!(fmt_size(999_999_999), "1000 MB");
+        assert_eq!(fmt_size(1_000_000_000), "1.0 GB");
+        assert_eq!(fmt_size(94_260_000_000), "94.3 GB");
+
+        let durations = [(0.0, "0 s"), (0.4, "0 s"), (59.4, "59 s"), (59.6, "1 min"), (61.0, "2 min"), (3599.0, "60 min")];
+        for (secs, text) in durations {
+            assert_eq!(fmt_duration(secs), text);
+        }
+        assert_eq!(fmt_duration(3600.0), "1 h 0 min");
+        assert_eq!(fmt_duration(7384.0), "2 h 3 min");
+        assert_eq!(fmt_duration(-5.0), "0 s");
+
+        let clocks =
+            [(0.0, "0:00"), (-3.0, "0:00"), (9.9, "0:09"), (75.0, "1:15"), (3599.0, "59:59"), (3600.0, "1:00:00"), (3725.0, "1:02:05")];
+        for (secs, text) in clocks {
+            assert_eq!(fmt_clock(secs), text);
+        }
+    }
+
+    #[test]
+    fn paths_and_formats_as_text() {
+        let root = r"D:\Photos";
+        assert_eq!(short_path(Path::new(r"D:\Photos\2026\12.05.2026 A\PHOTOS"), root), r"2026\12.05.2026 A\PHOTOS");
+        assert_eq!(short_path(Path::new(r"D:\Photos"), root), r"D:\Photos", "the main folder itself is shown in full");
+        assert_eq!(short_path(Path::new(r"E:\Other\A"), root), r"E:\Other\A");
+        assert_eq!(short_path(Path::new(r"E:\Other\A"), ""), r"E:\Other\A");
+
+        let item = |names: &[&str]| Item {
+            files: names.iter().map(|n| (PathBuf::from(n), 1)).collect(),
+            kind: Kind::Photo,
+            time: Default::default(),
+            size: 0,
+            label: String::new(),
+            key: String::new(),
+            include: true,
+            already: false,
+        };
+        assert_eq!(format_label(&item(&[r"F:\DCIM\DSC0001.arw", r"F:\DCIM\DSC0001.JPG"])), "ARW + JPG");
+        assert_eq!(format_label(&item(&[r"F:\CLIP\C0001.MP4"])), "MP4");
+        assert_eq!(format_label(&item(&[r"F:\DCIM\noext"])), "");
+    }
+
+    #[test]
+    fn import_settings_in_one_line() {
+        let mut cfg = Config::default();
+        assert_eq!(
+            settings_summary(&cfg),
+            "Your import settings: a folder per year, project folder \"{date} {project}\", subfolders photos / videos, \
+             file names \"{brand}-{type}-{number}\", dates MM.DD.YYYY."
+        );
+        cfg.year_folders = false;
+        cfg.subfolders = vec!["{day}".into(), " ".into(), "Cam {format}".into()];
+        cfg.date_format = "YYYY-MM-DD".into();
+        assert_eq!(
+            settings_summary(&cfg),
+            "Your import settings: project folder \"{date} {project}\", subfolders day > \"Cam {format}\", \
+             file names \"{brand}-{type}-{number}\", dates YYYY-MM-DD."
+        );
+        cfg.subfolders.clear();
+        assert!(settings_summary(&cfg).contains("subfolders none,"));
     }
 }

@@ -291,3 +291,169 @@ pub fn read_range(path: &Path, offset: u64, len: u64) -> std::io::Result<Vec<u8>
     f.read_exact(&mut buf)?;
     Ok(buf)
 }
+
+/// Small made-up camera files for tests.
+#[cfg(test)]
+pub mod samples {
+    fn entry(tag: u16, typ: u16, count: u32, value: u32) -> Vec<u8> {
+        let mut e = Vec::new();
+        e.extend(tag.to_le_bytes());
+        e.extend(typ.to_le_bytes());
+        e.extend(count.to_le_bytes());
+        e.extend(value.to_le_bytes());
+        e
+    }
+
+    /// A little-endian TIFF (the start of a RAW file): orientation, DateTime, an EXIF block
+    /// with DateTimeOriginal, and an embedded JPEG (`jpeg`, placed at offset 200).
+    pub fn tiff(orientation: u16, date_time: &str, original: &str, jpeg: &[u8]) -> Vec<u8> {
+        let mut t = b"II\x2a\x00\x08\x00\x00\x00".to_vec();
+        t.extend(5u16.to_le_bytes()); // IFD0 at 8
+        t.extend(entry(0x0112, 3, 1, orientation as u32));
+        t.extend(entry(0x0132, 2, 20, 80));
+        t.extend(entry(0x8769, 4, 1, 100));
+        t.extend(entry(0x0201, 4, 1, 200));
+        t.extend(entry(0x0202, 4, 1, jpeg.len() as u32));
+        t.extend(0u32.to_le_bytes());
+        t.resize(80, 0);
+        t.extend(date_time.as_bytes());
+        t.resize(100, 0);
+        t.extend(1u16.to_le_bytes()); // EXIF IFD at 100
+        t.extend(entry(0x9003, 2, 20, 120));
+        t.extend(0u32.to_le_bytes());
+        t.resize(120, 0);
+        t.extend(original.as_bytes());
+        t.resize(200, 0);
+        t.extend(jpeg);
+        t
+    }
+
+    /// The start of a JPEG whose EXIF block holds `tiff`.
+    pub fn jpeg_with_exif(tiff: &[u8]) -> Vec<u8> {
+        let mut j = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        j.extend(((tiff.len() + 8) as u16).to_be_bytes());
+        j.extend(b"Exif\0\0");
+        j.extend(tiff);
+        j.extend([0xFF, 0xDA, 0, 2]);
+        j
+    }
+
+    fn mp4_box(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut b = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+        b.extend(name);
+        b.extend(body);
+        b
+    }
+
+    /// The header of an MP4 recorded at `mac_seconds` (seconds since 1904, as MP4 counts).
+    pub fn mp4(mac_seconds: u64, version: u8) -> Vec<u8> {
+        let mut mvhd = vec![version, 0, 0, 0];
+        if version == 1 {
+            mvhd.extend(mac_seconds.to_be_bytes());
+        } else {
+            mvhd.extend((mac_seconds as u32).to_be_bytes());
+        }
+        mvhd.resize(32, 0);
+        let mut f = mp4_box(b"ftyp", b"isom\0\0\0\0");
+        // a box with a 64-bit size before the one looked for
+        f.extend(1u32.to_be_bytes());
+        f.extend(b"free");
+        f.extend(24u64.to_be_bytes());
+        f.extend([0u8; 8]);
+        f.extend(mp4_box(b"moov", &mp4_box(b"mvhd", &mvhd)));
+        f
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(y, mo, d).unwrap().and_hms_opt(h, mi, s).unwrap()
+    }
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("photosort-meta-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir.join(name)
+    }
+
+    #[test]
+    fn exif_times() {
+        assert_eq!(parse_exif_time("2026:12:05 21:36:17"), Some(at(2026, 12, 5, 21, 36, 17)));
+        assert_eq!(parse_exif_time("2026:12:05 21:36:17\0junk"), Some(at(2026, 12, 5, 21, 36, 17)));
+        assert_eq!(parse_exif_time("1980:01:01 00:00:00"), None, "an unset camera clock");
+        assert_eq!(parse_exif_time("0000:00:00 00:00:00"), None);
+        assert_eq!(parse_exif_time("2026:12:05"), None);
+        assert_eq!(parse_exif_time(""), None);
+    }
+
+    #[test]
+    fn raw_header() {
+        let p = temp("a.ARW");
+        fs::write(&p, samples::tiff(6, "2026:12:05 21:36:17", "2026:12:06 01:02:03", &[1, 2, 3, 4, 5])).unwrap();
+        let info = photo_info(&p);
+        assert_eq!(info.time, Some(at(2026, 12, 6, 1, 2, 3)), "the time it was shot wins over the file's date");
+        assert_eq!(info.orientation, 6);
+        assert_eq!(info.jpegs, vec![(200, 5)]);
+        assert_eq!(read_range(&p, 200, 5).unwrap(), [1, 2, 3, 4, 5]);
+        assert!(read_range(&p, 200, 6).is_err(), "past the end of the file");
+
+        // as it works today: an empty shot time is not replaced by the file's own date field
+        fs::write(&p, samples::tiff(1, "2026:12:05 21:36:17", "", &[])).unwrap();
+        let info = photo_info(&p);
+        assert_eq!(info.time, None);
+        assert!(info.jpegs.is_empty());
+    }
+
+    #[test]
+    fn jpeg_header() {
+        let p = temp("a.JPG");
+        let tiff = samples::tiff(8, "2026:12:05 21:36:17", "2026:12:05 21:36:18", &[9; 40]);
+        fs::write(&p, samples::jpeg_with_exif(&tiff)).unwrap();
+        let info = photo_info(&p);
+        assert_eq!(info.time, Some(at(2026, 12, 5, 21, 36, 18)));
+        assert_eq!(info.orientation, 8);
+        assert!(info.jpegs.is_empty(), "a JPEG is its own preview");
+    }
+
+    #[test]
+    fn files_without_a_header() {
+        let p = temp("junk.ARW");
+        for data in [&b""[..], b"I", b"II", b"II\x2a\x00\xff\xff\xff\xff", b"not a photo at all", b"\xff\xd8\xff\xe1"] {
+            fs::write(&p, data).unwrap();
+            let info = photo_info(&p);
+            assert_eq!((info.time, info.orientation, info.jpegs.len()), (None, 0, 0), "{data:?}");
+        }
+        let info = photo_info(&temp("missing.ARW"));
+        assert_eq!((info.time, info.orientation), (None, 0));
+    }
+
+    #[test]
+    fn video_times() {
+        const MAC_TO_UNIX: u64 = 2_082_844_800;
+        let unix = 1_796_506_577i64;
+        let local = DateTime::from_timestamp(unix, 0).unwrap().with_timezone(&Local).naive_local();
+        let p = temp("C0001.MP4");
+        for version in [0, 1] {
+            fs::write(&p, samples::mp4(MAC_TO_UNIX + unix as u64, version)).unwrap();
+            assert_eq!(mp4_time(&p), Some(local), "version {version}");
+            assert_eq!(video_time(&p), Some(local));
+        }
+        fs::write(&p, samples::mp4(MAC_TO_UNIX + 1000, 0)).unwrap();
+        assert_eq!(mp4_time(&p), None, "an unset camera clock");
+        fs::write(&p, b"\0\0\0\x04moov").unwrap();
+        assert_eq!(mp4_time(&p), None, "a box smaller than its own header");
+        fs::write(&p, b"video").unwrap();
+        assert_eq!(mp4_time(&p), None);
+
+        // Sony's XML file next to the clip comes first
+        fs::write(&p, samples::mp4(MAC_TO_UNIX + unix as u64, 0)).unwrap();
+        fs::write(temp("C0001M01.XML"), r#"<NonRealTimeMeta><CreationDate value="2026-12-05T21:36:17+01:00"/></NonRealTimeMeta>"#).unwrap();
+        assert_eq!(video_time(&p), Some(at(2026, 12, 5, 21, 36, 17)));
+        fs::write(temp("C0001M01.XML"), "<CreationDate value=\"soon\"/>").unwrap();
+        assert_eq!(video_time(&p), Some(local), "an XML file without a date: the clip's own header");
+    }
+}
