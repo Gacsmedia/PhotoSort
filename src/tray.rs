@@ -57,10 +57,10 @@ fn spawn_import(path: &Path) -> Option<Child> {
 
 /// Opens an import window for `card`, unless one is already open for it.
 fn open(card: &Path, windows: &mut HashMap<PathBuf, Child>) {
-    if let Some(child) = windows.get_mut(card) {
-        if matches!(child.try_wait(), Ok(None)) {
-            return;
-        }
+    if let Some(child) = windows.get_mut(card)
+        && matches!(child.try_wait(), Ok(None))
+    {
+        return;
     }
     if let Some(child) = spawn_import(card) {
         windows.insert(card.to_path_buf(), child);
@@ -170,20 +170,20 @@ pub fn run(autostart: bool) {
             DispatchMessageW(&msg);
         }
         while let Ok(ev) = MenuEvent::receiver().try_recv() {
-            if &ev.id == import.id() {
+            if ev.id == import.id() {
                 import_now(&mut windows);
-            } else if &ev.id == folder.id() {
+            } else if ev.id == folder.id() {
                 pick_main_folder();
-            } else if &ev.id == detect.id() {
+            } else if ev.id == detect.id() {
                 let mut cfg = Config::load();
                 cfg.auto_open = detect.is_checked();
                 cfg.save();
-            } else if &ev.id == startup.id() {
+            } else if ev.id == startup.id() {
                 let wanted = startup.is_checked();
                 if !set_autostart(wanted) {
                     startup.set_checked(!wanted);
                 }
-            } else if &ev.id == quit.id() {
+            } else if ev.id == quit.id() {
                 return;
             }
         }
@@ -194,7 +194,7 @@ pub fn run(autostart: bool) {
         }
         if msg.message == WM_TIMER {
             ticks += 1;
-            if ticks % 3 == 0 {
+            if ticks.is_multiple_of(3) {
                 let cfg = Config::load(); // the Settings tab can change these
                 let now = drives(cfg.detect);
                 if now.iter().any(|c| !known.contains(c)) && cfg.auto_open {
@@ -205,7 +205,7 @@ pub fn run(autostart: bool) {
                     }
                 }
                 // the Settings tab can change this too
-                if ticks % 6 == 0 {
+                if ticks.is_multiple_of(6) {
                     startup.set_checked(autostart_enabled());
                     detect.set_checked(cfg.auto_open);
                 }

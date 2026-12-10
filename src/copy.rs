@@ -20,6 +20,7 @@ const CHUNK: usize = 2 * 1024 * 1024;
 
 /// Where a project's files go.
 #[derive(Clone, Debug)]
+#[expect(clippy::large_enum_variant, reason = "one per project in an import, never kept in bulk")]
 pub enum Target {
     /// A new project folder named by the import settings.
     New,
@@ -1081,9 +1082,7 @@ mod tests {
         for n in ["DSC1.ARW", "DSC1.JPG"] {
             fs::write(card.join(n), n).unwrap();
         }
-        let mut cfg = Config::default();
-        cfg.year_folders = false;
-        cfg.subfolders = vec!["{format}".into()];
+        let cfg = Config { year_folders: false, subfolders: vec!["{format}".into()], ..Config::default() };
         let lib = root.join("lib");
         let job = Job {
             year: None,

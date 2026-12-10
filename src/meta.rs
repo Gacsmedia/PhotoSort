@@ -64,7 +64,9 @@ impl<R: Read + Seek> Tiff<R> {
         let mut buf = vec![0u8; n * 12 + 4];
         self.read_at(off + 2, &mut buf)?;
         let entries = buf[..n * 12]
-            .chunks_exact(12)
+            .as_chunks::<12>()
+            .0
+            .iter()
             .map(|e| Entry {
                 tag: self.u16([e[0], e[1]]),
                 typ: self.u16([e[2], e[3]]),
@@ -110,7 +112,7 @@ impl<R: Read + Seek> Tiff<R> {
         if self.read_at(off, &mut b).is_none() {
             return vec![];
         }
-        b.chunks_exact(4).map(|c| self.u32([c[0], c[1], c[2], c[3]]) as u64).collect()
+        b.as_chunks::<4>().0.iter().map(|c| self.u32([c[0], c[1], c[2], c[3]]) as u64).collect()
     }
 
     fn walk(&mut self) -> TiffInfo {
@@ -209,12 +211,12 @@ pub fn photo_info(path: &Path) -> TiffInfo {
     if let Some(mut t) = Tiff::open(&mut r, 0) {
         return t.walk();
     }
-    if let Some(base) = jpeg_exif_offset(&mut r) {
-        if let Some(mut t) = Tiff::open(&mut r, base) {
-            let mut info = t.walk();
-            info.jpegs.clear(); // only the EXIF thumbnail; the file itself is the preview
-            return info;
-        }
+    if let Some(base) = jpeg_exif_offset(&mut r)
+        && let Some(mut t) = Tiff::open(&mut r, base)
+    {
+        let mut info = t.walk();
+        info.jpegs.clear(); // only the EXIF thumbnail; the file itself is the preview
+        return info;
     }
     TiffInfo::default()
 }

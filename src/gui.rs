@@ -442,10 +442,10 @@ impl App {
             self.textures.insert(l.idx, tex);
             self.texture_order.push_back(l.idx);
             while self.texture_order.len() > 16 {
-                if let Some(old) = self.texture_order.pop_front() {
-                    if !self.texture_order.contains(&old) {
-                        self.textures.remove(&old);
-                    }
+                if let Some(old) = self.texture_order.pop_front()
+                    && !self.texture_order.contains(&old)
+                {
+                    self.textures.remove(&old);
                 }
             }
         }
@@ -827,10 +827,11 @@ impl App {
             self.apply(Action::Select { idx: order[new], ctrl: false, shift });
             self.scroll_to_cursor = true;
         }
-        if space && matches!(self.phase, Phase::Ready) {
-            if let Some(c) = self.cursor {
-                self.apply(Action::ToggleInclude(c));
-            }
+        if space
+            && matches!(self.phase, Phase::Ready)
+            && let Some(c) = self.cursor
+        {
+            self.apply(Action::ToggleInclude(c));
         }
         if all {
             self.apply(Action::SelectAll);
@@ -932,10 +933,10 @@ impl App {
         }
         if p.is_empty() {
             let need: u64 = self.included().map(|it| it.size).sum();
-            if let Some(free) = dest.as_deref().and_then(free_space) {
-                if need > free {
-                    p.push(format!("Not enough space: {} needed, {} free.", fmt_size(need), fmt_size(free)));
-                }
+            if let Some(free) = dest.as_deref().and_then(free_space)
+                && need > free
+            {
+                p.push(format!("Not enough space: {} needed, {} free.", fmt_size(need), fmt_size(free)));
             }
         }
         p
@@ -1146,10 +1147,10 @@ impl App {
         if modal.should_close() {
             cancel = true;
         }
-        if let Some((gi, name)) = added_brand {
-            if let Some(stored) = self.cfg.add_brand(&name) {
-                self.groups[gi].brand = stored;
-            }
+        if let Some((gi, name)) = added_brand
+            && let Some(stored) = self.cfg.add_brand(&name)
+        {
+            self.groups[gi].brand = stored;
         }
         if save_default {
             let o = &d.cfg;
@@ -1351,10 +1352,8 @@ impl App {
         if modal.should_close() && matches!(self.phase, Phase::Done(_)) {
             back = true;
         }
-        if cancel {
-            if let Phase::Copying(c) = &self.phase {
-                c.cancel.store(true, Ordering::Relaxed);
-            }
+        if cancel && let Phase::Copying(c) = &self.phase {
+            c.cancel.store(true, Ordering::Relaxed);
         }
         if let Some(f) = open {
             let _ = std::process::Command::new("explorer").arg(f).spawn();
@@ -1444,13 +1443,11 @@ impl App {
                 }
             });
         });
-        if pick_root {
-            if let Some(p) = rfd::FileDialog::new().set_title("Choose your main photo folder").pick_folder() {
-                self.cfg.library_root = p.display().to_string();
-                self.cfg.save();
-                if matches!(self.phase, Phase::Ready) {
-                    self.start_library_check();
-                }
+        if pick_root && let Some(p) = rfd::FileDialog::new().set_title("Choose your main photo folder").pick_folder() {
+            self.cfg.library_root = p.display().to_string();
+            self.cfg.save();
+            if matches!(self.phase, Phase::Ready) {
+                self.start_library_check();
             }
         }
     }
@@ -1558,7 +1555,7 @@ impl App {
                 ui.label(RichText::new(if n == 1 { "1 day".to_string() } else { format!("{n} days") }).color(MUTED));
             }
             if ui.available_width() >= counts_w + 12.0 {
-                ui.with_layout(Layout::right_to_left(Align::Center), &counts);
+                ui.with_layout(Layout::right_to_left(Align::Center), counts);
                 counts_shown = true;
             }
         });
@@ -1579,11 +1576,11 @@ impl App {
         } else if dest_w + counts_w + 24.0 <= ui.available_width() {
             ui.horizontal(|ui| {
                 ui.label(dest);
-                ui.with_layout(Layout::right_to_left(Align::Center), &counts);
+                ui.with_layout(Layout::right_to_left(Align::Center), counts);
             });
         } else {
             ui.horizontal(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), &counts);
+                ui.with_layout(Layout::right_to_left(Align::Center), counts);
             });
             ui.label(dest);
         }
@@ -1596,10 +1593,10 @@ impl App {
             (Some(_), _) | (_, Some(_)) => self.refresh_date_texts(), // not a date: show the old one
             _ => {}
         }
-        if let Some(name) = added {
-            if let Some(stored) = self.cfg.add_brand(&name) {
-                self.groups[gi].brand = stored;
-            }
+        if let Some(name) = added
+            && let Some(stored) = self.cfg.add_brand(&name)
+        {
+            self.groups[gi].brand = stored;
         }
     }
 
@@ -1659,12 +1656,11 @@ impl App {
                             } else {
                                 ui.label(RichText::new(&self.cfg.library_root).color(theme::TEXT));
                             }
-                            if ui.button("Change…").clicked() {
-                                if let Some(p) = rfd::FileDialog::new().set_title("Choose your main photo folder").pick_folder() {
+                            if ui.button("Change…").clicked()
+                                && let Some(p) = rfd::FileDialog::new().set_title("Choose your main photo folder").pick_folder() {
                                     self.cfg.library_root = p.display().to_string();
                                     recheck = true;
                                 }
-                            }
                             if !self.cfg.library_root.trim().is_empty() && ui.button("Open").clicked() {
                                 let _ = std::process::Command::new("explorer").arg(self.cfg.library_root.trim()).spawn();
                             }
@@ -2249,10 +2245,10 @@ impl App {
                 action = None; // project numbers may have changed
             }
         }
-        if let Some(a) = action {
-            if editable || matches!(a, Action::Select { .. }) {
-                self.apply(a);
-            }
+        if let Some(a) = action
+            && (editable || matches!(a, Action::Select { .. }))
+        {
+            self.apply(a);
         }
     }
 
@@ -2327,10 +2323,10 @@ impl App {
                             let video = Rect::from_min_max(area.min, pos2(area.right(), bar.top() - 2.0));
                             self.play_bar(ui, bar);
                             let click = ui.interact(video, egui::Id::unique("photosort-video-click"), Sense::click());
-                            if click.clicked() {
-                                if let Some(m) = &self.mpv {
-                                    m.toggle_pause();
-                                }
+                            if click.clicked()
+                                && let Some(m) = &self.mpv
+                            {
+                                m.toggle_pause();
                             }
                             video_area = Some(video);
                         }
@@ -2768,7 +2764,7 @@ fn recent_folders(cfg: &Config, years: &[i32]) -> Vec<PathBuf> {
     } else {
         add(&root);
     }
-    dirs.sort_by(|a, b| b.0.cmp(&a.0));
+    dirs.sort_by_key(|d| std::cmp::Reverse(d.0));
     dirs.into_iter().take(60).map(|d| d.1).collect()
 }
 
@@ -2776,10 +2772,10 @@ fn recent_folders(cfg: &Config, years: &[i32]) -> Vec<PathBuf> {
 /// every time it is drawn, and the main folder can be on a slow, sleeping or network drive.
 fn year_dir(known: &mut HashMap<(PathBuf, i32), (Instant, PathBuf)>, root: &Path, year: i32) -> PathBuf {
     let key = (root.to_path_buf(), year);
-    if let Some((at, dir)) = known.get(&key) {
-        if at.elapsed() < Duration::from_secs(1) {
-            return dir.clone();
-        }
+    if let Some((at, dir)) = known.get(&key)
+        && at.elapsed() < Duration::from_secs(1)
+    {
+        return dir.clone();
     }
     if known.len() >= 64 {
         known.clear();
@@ -2933,11 +2929,10 @@ fn subfolders_editor(ui: &mut egui::Ui, cfg: &mut Config, salt: &str) {
     if n == 0 {
         ui.label(RichText::new("None: files go straight into the project folder.").color(MUTED));
     }
-    for i in 0..n {
+    for (i, level) in cfg.subfolders.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             ui.label(RichText::new((i + 1).to_string()).font(theme::figures(13.0)).color(MUTED))
                 .on_hover_text("Folders are made in this order, each inside the one above");
-            let level = &mut cfg.subfolders[i];
             let preset = config::SUBFOLDER_PRESETS.iter().find(|p| p.1 == level.as_str()).copied();
             let shown = preset.map_or("Custom", |p| p.0);
             ComboBox::from_id_salt((salt, "subfolder", i)).width(170.0).selected_text(shown).show_ui(ui, |ui| {

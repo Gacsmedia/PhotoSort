@@ -18,7 +18,7 @@ mod scan;
 mod theme;
 mod tray;
 mod uninstall;
-#[allow(dead_code)]
+#[expect(dead_code, reason = "shared with the setup program, which uses the rest")]
 mod winsys;
 
 use std::path::{Path, PathBuf};

@@ -52,10 +52,11 @@ pub fn running(name: &str) -> Vec<Running> {
         let mut more = Process32FirstW(snap, &mut e) != 0;
         while more {
             let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            if e.th32ProcessID != me && String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case(name) {
-                if let Some(exe) = exe_path(e.th32ProcessID) {
-                    out.push(Running { pid: e.th32ProcessID, exe });
-                }
+            if e.th32ProcessID != me
+                && String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case(name)
+                && let Some(exe) = exe_path(e.th32ProcessID)
+            {
+                out.push(Running { pid: e.th32ProcessID, exe });
             }
             more = Process32NextW(snap, &mut e) != 0;
         }

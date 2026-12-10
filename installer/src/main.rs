@@ -7,10 +7,10 @@
 //!   photosort-setup --extract DIR   only unpacks the files into DIR (for testing)
 #![windows_subsystem = "windows"]
 
-#[allow(dead_code)]
+#[expect(dead_code, reason = "shared with PhotoSort, which uses the rest")]
 #[path = "../../src/theme.rs"]
 mod theme;
-#[allow(dead_code)]
+#[expect(dead_code, reason = "shared with PhotoSort, which uses the rest")]
 #[path = "../../src/winsys.rs"]
 mod winsys;
 
@@ -216,12 +216,12 @@ impl Setup {
         ui.horizontal(|ui| {
             let w = ui.available_width() - 100.0;
             ui.add(TextEdit::singleline(&mut self.dir).desired_width(w));
-            if ui.button("Change…").clicked() {
-                if let Some(p) = rfd::FileDialog::new().set_title("Choose where to install PhotoSort").pick_folder() {
-                    // its own folder, never loose files in a folder that holds other things
-                    let named = p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("PhotoSort"));
-                    self.dir = if named { p } else { p.join("PhotoSort") }.display().to_string();
-                }
+            if ui.button("Change…").clicked()
+                && let Some(p) = rfd::FileDialog::new().set_title("Choose where to install PhotoSort").pick_folder()
+            {
+                // its own folder, never loose files in a folder that holds other things
+                let named = p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("PhotoSort"));
+                self.dir = if named { p } else { p.join("PhotoSort") }.display().to_string();
             }
         });
         ui.label(RichText::new("Installed for your Windows account only, so no administrator rights are needed.").small().color(MUTED));

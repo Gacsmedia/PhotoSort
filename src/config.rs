@@ -311,16 +311,16 @@ impl Config {
         // Older settings had the year folder inside the folder pattern ({year}\...).
         let json = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
         // Older settings picked subfolders from a fixed list.
-        if json.get("subfolders").is_none() {
-            if let Some(old) = json.get("layout").and_then(|v| v.as_str()) {
-                cfg.subfolders = match old {
-                    "AllInOne" => vec![],
-                    "ByDay" => vec!["{day}".into()],
-                    "DayThenType" => vec!["{day}".into(), "{type}".into()],
-                    "TypeThenDay" => vec!["{type}".into(), "{day}".into()],
-                    _ => default_subfolders(),
-                };
-            }
+        if json.get("subfolders").is_none()
+            && let Some(old) = json.get("layout").and_then(|v| v.as_str())
+        {
+            cfg.subfolders = match old {
+                "AllInOne" => vec![],
+                "ByDay" => vec!["{day}".into()],
+                "DayThenType" => vec!["{day}".into(), "{type}".into()],
+                "TypeThenDay" => vec!["{type}".into(), "{day}".into()],
+                _ => default_subfolders(),
+            };
         }
         let had_option = json.get("year_folders").is_some();
         if !had_option {

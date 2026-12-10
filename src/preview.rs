@@ -94,10 +94,10 @@ pub fn load_sized(path: &Path, max_side: u16) -> Result<ColorImage, String> {
         if len > 80_000_000 {
             continue;
         }
-        if let Ok(bytes) = meta::read_range(path, off, len) {
-            if let Ok(img) = decode(&bytes, info.orientation, max_side) {
-                return Ok(img);
-            }
+        if let Ok(bytes) = meta::read_range(path, off, len)
+            && let Ok(img) = decode(&bytes, info.orientation, max_side)
+        {
+            return Ok(img);
         }
     }
     Err("No embedded preview in this file".to_string())
@@ -117,7 +117,9 @@ fn decode(bytes: &[u8], orientation: u16, max_side: u16) -> Result<ColorImage, S
         jpeg_decoder::PixelFormat::RGB24 => px,
         jpeg_decoder::PixelFormat::L8 => px.iter().flat_map(|&g| [g, g, g]).collect(),
         jpeg_decoder::PixelFormat::CMYK32 => px
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|c| {
                 let k = 255 - c[3] as u16;
                 [c[0], c[1], c[2]].map(|v| ((255 - v as u16) * k / 255) as u8)
@@ -246,9 +248,9 @@ mod tests {
             let (ow, oh, out) = orient(2, 3, &src, o);
             assert_eq!((ow, oh), (w, h), "orientation {o}");
             assert_eq!(out.len(), 18);
-            let first: Vec<u8> = out.chunks_exact(3).map(|p| p[0]).collect();
+            let first: Vec<u8> = out.as_chunks::<3>().0.iter().map(|p| p[0]).collect();
             assert_eq!(first, pixels, "orientation {o}");
-            assert!(out.chunks_exact(3).all(|p| p[0] == p[1] && p[1] == p[2]));
+            assert!(out.as_chunks::<3>().0.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
         }
     }
 

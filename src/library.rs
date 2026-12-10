@@ -31,12 +31,11 @@ fn walk(dir: &Path, depth: u32, sizes: &HashSet<u64>, out: &mut HashMap<u64, Vec
             if depth < 5 {
                 walk(&e.path(), depth + 1, sizes, out);
             }
-        } else if ft.is_file() {
-            if let Ok(m) = e.metadata() {
-                if sizes.contains(&m.len()) {
-                    out.entry(m.len()).or_default().push(e.path());
-                }
-            }
+        } else if ft.is_file()
+            && let Ok(m) = e.metadata()
+            && sizes.contains(&m.len())
+        {
+            out.entry(m.len()).or_default().push(e.path());
         }
     }
 }
