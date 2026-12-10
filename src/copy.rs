@@ -414,10 +414,16 @@ pub fn search_dirs(cfg: &Config, root: &Path, years: &[i32]) -> Vec<PathBuf> {
 
 /// The project folder: main folder, its year folder (when on), then the folder pattern.
 pub fn project_dir(cfg: &Config, root: &Path, year: Option<i32>, from: NaiveDate, to: NaiveDate, brand: &str, project: &str) -> PathBuf {
-    let pattern = if cfg.folder_pattern.trim().is_empty() { config::DEFAULT_FOLDER_PATTERN } else { cfg.folder_pattern.as_str() };
     let year_n = year.unwrap_or_else(|| default_year(cfg, from));
+    let base = if cfg.year_folders { year_dir(root, year_n) } else { root.to_path_buf() };
+    project_dir_in(cfg, base, year_n, from, to, brand, project)
+}
+
+/// `project_dir` below a folder that is already known: `dir` is the year folder (`year_dir`),
+/// or the main folder when there are no year folders. Does not touch the disk.
+pub fn project_dir_in(cfg: &Config, mut dir: PathBuf, year_n: i32, from: NaiveDate, to: NaiveDate, brand: &str, project: &str) -> PathBuf {
+    let pattern = if cfg.folder_pattern.trim().is_empty() { config::DEFAULT_FOLDER_PATTERN } else { cfg.folder_pattern.as_str() };
     let (year, date) = (format!("{year_n:04}"), date_label(from, to, cfg));
-    let mut dir = if cfg.year_folders { year_dir(root, year_n) } else { root.to_path_buf() };
     let mut parts: Vec<&str> = pattern.split(['\\', '/']).collect();
     if cfg.year_folders && parts.first().is_some_and(|p| p.trim() == "{year}") {
         parts.remove(0); // already in a year folder

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Secondary text in file rows (dates, sizes).
 const SOFT: Color32 = Color32::from_rgb(0xB8, 0xBA, 0xBE);
@@ -259,6 +259,8 @@ pub struct App {
     volume_held: bool,
     /// Where the volume popup is, while it is open over the video.
     volume_hole: Option<Rect>,
+    /// Year folders found in the main folder, and when each was looked up (see `year_dir`).
+    year_dirs: HashMap<(PathBuf, i32), (Instant, PathBuf)>,
 }
 
 /// The list's filter.
@@ -356,6 +358,7 @@ impl App {
             volume_open: false,
             volume_held: false,
             volume_hole: None,
+            year_dirs: HashMap::new(),
         }
     }
 
@@ -1563,7 +1566,9 @@ impl App {
             "Name the project to see where it is saved".to_string()
         } else {
             let base = if root.trim().is_empty() { PathBuf::from("<main folder>") } else { PathBuf::from(root.trim()) };
-            let dir = copy::project_dir(&cfg, &base, None, g.from, g.to, &g.brand, &g.project);
+            let year = copy::default_year(&cfg, g.from);
+            let start = if cfg.year_folders { year_dir(&mut self.year_dirs, &base, year) } else { base };
+            let dir = copy::project_dir_in(&cfg, start, year, g.from, g.to, &g.brand, &g.project);
             format!("Saves to {}", dir.display())
         };
         // Too narrow for the counts next to the dates: next to "Saves to", or on a line of their own.
@@ -2765,6 +2770,23 @@ fn recent_folders(cfg: &Config, years: &[i32]) -> Vec<PathBuf> {
     }
     dirs.sort_by(|a, b| b.0.cmp(&a.0));
     dirs.into_iter().take(60).map(|d| d.1).collect()
+}
+
+/// `copy::year_dir`, looked up on the disk at most once a second per folder. The list asks for it
+/// every time it is drawn, and the main folder can be on a slow, sleeping or network drive.
+fn year_dir(known: &mut HashMap<(PathBuf, i32), (Instant, PathBuf)>, root: &Path, year: i32) -> PathBuf {
+    let key = (root.to_path_buf(), year);
+    if let Some((at, dir)) = known.get(&key) {
+        if at.elapsed() < Duration::from_secs(1) {
+            return dir.clone();
+        }
+    }
+    if known.len() >= 64 {
+        known.clear();
+    }
+    let dir = copy::year_dir(root, year);
+    known.insert(key, (Instant::now(), dir.clone()));
+    dir
 }
 
 /// A path shown from the main folder on, when it is inside it.
