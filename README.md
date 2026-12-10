@@ -1,6 +1,6 @@
 # PhotoSort
 
-A Windows tray app that imports photos and videos from camera SD cards into dated project folders, with brand-numbered file names, previews and video playback.
+A Windows tray app, written in Rust, that imports photos and videos from camera SD cards into dated project folders, with brand-numbered file names, previews and video playback.
 
 Insert a card and PhotoSort opens with every shot on it, grouped by shoot day. Name the project, pick a brand, and it copies everything into your library:
 
@@ -18,11 +18,11 @@ Measured on Windows 11 as Task Manager shows it (private working set), with a So
 | What PhotoSort is doing | Memory |
 | --- | --- |
 | Waiting in the tray for a card | 1.5 MB |
-| Import window open, 540 files listed | 50 MB |
-| Stepping through photos and videos | 64 MB on average, 80 MB at most |
-| Importing 66 files (5.5 GB), copying and verifying | 51 to 63 MB |
+| Import window open, 540 files listed | 51 MB |
+| Stepping through photos and videos | 56 MB on average, 85 MB at most |
+| Importing 66 files (5.5 GB), copying and verifying | 54 to 63 MB |
 
-Videos play in [mpv](https://mpv.io), a separate program that PhotoSort starts with the window and closes with it. Playing 4K 10-bit video, mpv uses another 100 to 560 MB.
+Videos play in [mpv](https://mpv.io), a separate program that PhotoSort starts with the window and closes with it. Playing 4K 10-bit video, mpv uses another 140 to 530 MB.
 
 ## Features
 
@@ -36,6 +36,7 @@ Videos play in [mpv](https://mpv.io), a separate program that PhotoSort starts w
 - Finds files you imported before, even if they were renamed, and leaves them unticked
 - Every copy is checked against the original before it counts as done
 - A progress window with thumbnails of what was just copied
+- Cancel pauses the import: stop, stop and delete what was copied, or continue
 - The card is only ever read, never changed
 
 ## Install
