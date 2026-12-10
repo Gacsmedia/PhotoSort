@@ -249,10 +249,12 @@ fn find_box<R: Read + Seek>(r: &mut R, mut pos: u64, end: u64, name: &[u8; 4]) -
         if size < header {
             return None;
         }
+        // a damaged file can claim any size: stop instead of wrapping around
+        let next = pos.checked_add(size)?;
         if &h[4..8] == name {
-            return Some((pos + header, pos + size));
+            return Some((pos + header, next));
         }
-        pos += size;
+        pos = next;
     }
     None
 }
@@ -447,6 +449,12 @@ mod tests {
         fs::write(&p, b"\0\0\0\x04moov").unwrap();
         assert_eq!(mp4_time(&p), None, "a box smaller than its own header");
         fs::write(&p, b"video").unwrap();
+        assert_eq!(mp4_time(&p), None);
+        // a box whose size wraps around to the start of the file must not be followed
+        let mut wraps = b"\0\0\0\x10free\0\0\0\0\0\0\0\0\0\0\0\x01free".to_vec();
+        wraps.extend((u64::MAX - 15).to_be_bytes());
+        wraps.extend([0u8; 16]);
+        fs::write(&p, wraps).unwrap();
         assert_eq!(mp4_time(&p), None);
 
         // Sony's XML file next to the clip comes first
