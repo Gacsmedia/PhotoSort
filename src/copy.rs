@@ -13,7 +13,10 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 use xxhash_rust::xxh3::Xxh3;
 
-const CHUNK: usize = 8 * 1024 * 1024;
+/// Files are copied in blocks of this size. Up to five blocks are in memory at once (one being
+/// read, three waiting, one being written). Measured: 8 MB blocks were no faster than 2 MB ones,
+/// from an SD card or between SSDs, and needed 30 MB more memory.
+const CHUNK: usize = 2 * 1024 * 1024;
 
 /// Where a project's files go.
 #[derive(Clone, Debug)]
