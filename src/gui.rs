@@ -210,6 +210,9 @@ pub struct App {
     dates: Vec<String>,
     /// Shoot day of each item (after midnight can still be the day before).
     days: Vec<NaiveDate>,
+    /// Each item's name in lower case and its Format column text: what the list sorts by.
+    names: Vec<String>,
+    formats: Vec<String>,
     groups: Vec<Group>,
     selected: BTreeSet<usize>,
     cursor: Option<usize>,
@@ -317,6 +320,8 @@ impl App {
             items: Vec::new(),
             dates: Vec::new(),
             days: Vec::new(),
+            names: Vec::new(),
+            formats: Vec::new(),
             groups: Vec::new(),
             selected: BTreeSet::new(),
             cursor: None,
@@ -445,6 +450,8 @@ impl App {
 
     fn finish_scan(&mut self, items: Vec<Item>) {
         self.items = items;
+        self.names = self.items.iter().map(|it| it.label.to_lowercase()).collect();
+        self.formats = self.items.iter().map(format_label).collect();
         self.refresh_list_dates();
         self.mark_from_log();
         self.start_library_check();
@@ -659,10 +666,10 @@ impl App {
         let it = |i: usize| &self.items[i];
         match self.cfg.sort_column {
             SortColumn::Date => {}
-            SortColumn::Name => v.sort_by(|&a, &b| it(a).label.to_lowercase().cmp(&it(b).label.to_lowercase())),
+            SortColumn::Name => v.sort_by(|&a, &b| self.names[a].cmp(&self.names[b])),
             SortColumn::Type => v.sort_by_key(|&i| (it(i).kind == Kind::Video, i)),
             SortColumn::Size => v.sort_by_key(|&i| (it(i).size, i)),
-            SortColumn::Format => v.sort_by_key(|&i| (format_label(it(i)), i)),
+            SortColumn::Format => v.sort_by(|&a, &b| (&self.formats[a], a).cmp(&(&self.formats[b], b))),
             SortColumn::Status => v.sort_by_key(|&i| (it(i).already, i)),
         }
         if self.cfg.sort_desc {
@@ -2124,7 +2131,7 @@ impl App {
                         p.text(left, Align2::LEFT_CENTER, kind, font.clone(), MUTED);
                     }
                     SortColumn::Format => {
-                        p.text(left, Align2::LEFT_CENTER, format_label(it), font.clone(), MUTED);
+                        p.text(left, Align2::LEFT_CENTER, &self.formats[idx], font.clone(), MUTED);
                     }
                     SortColumn::Status => {
                         if it.already {
