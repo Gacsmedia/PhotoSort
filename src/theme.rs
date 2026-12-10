@@ -4,8 +4,8 @@
 //! files, the Import button and copy progress.
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Rect, Response,
-    Sense, Shadow, Stroke, TextStyle, Theme, Ui, pos2, vec2,
+    self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Rect, Response, Sense, Shadow, Stroke,
+    TextStyle, Theme, Ui, pos2, vec2,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -234,14 +234,7 @@ pub fn track_upright(ui: &mut Ui, rect: Rect, id: egui::Id, fraction: f32) -> (e
     track_along(ui, rect, id, fraction, true, true)
 }
 
-fn track_along(
-    ui: &mut Ui,
-    rect: Rect,
-    id: egui::Id,
-    fraction: f32,
-    enabled: bool,
-    upright: bool,
-) -> (egui::Response, Option<f32>) {
+fn track_along(ui: &mut Ui, rect: Rect, id: egui::Id, fraction: f32, enabled: bool, upright: bool) -> (egui::Response, Option<f32>) {
     let resp = ui.interact(rect, id, if enabled { Sense::click_and_drag() } else { Sense::hover() });
     let pressed = resp.is_pointer_button_down_on() || resp.dragged() || resp.clicked() || resp.drag_stopped();
     let at = resp.interact_pointer_pos().filter(|_| enabled && pressed).map(|p| {

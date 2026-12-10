@@ -7,12 +7,11 @@ use crate::mpv::{Mpv, wide};
 use crate::preview::Loader;
 use crate::scan::{self, Item, Kind};
 use crate::theme::{self, ACCENT, BAD, INFO, MUTED, WARN};
-use eframe::egui::{
-    self, Align, Align2, Color32, ComboBox, FontId, Key, Layout, PopupCloseBehavior, Rect, RichText,
-    Sense, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, UiBuilder,
-    ViewportCommand, pos2, vec2,
-};
 use chrono::{Datelike, NaiveDate};
+use eframe::egui::{
+    self, Align, Align2, Color32, ComboBox, FontId, Key, Layout, PopupCloseBehavior, Rect, RichText, Sense, Stroke, StrokeKind, TextEdit,
+    TextureHandle, TextureOptions, UiBuilder, ViewportCommand, pos2, vec2,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -298,11 +297,8 @@ impl App {
             let round = DWMWCP_ROUND;
             unsafe { DwmSetWindowAttribute(h as _, DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&round as *const i32).cast(), 4) };
         }
-        let logo = ctx.load_texture(
-            "logo",
-            egui::ColorImage::from_rgba_unmultiplied([64, 64], &crate::icon_rgba(64)),
-            TextureOptions::LINEAR,
-        );
+        let logo =
+            ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([64, 64], &crate::icon_rgba(64)), TextureOptions::LINEAR);
         let thumb_loader = Loader::sized(400, {
             let c = ctx.clone();
             move || c.request_repaint()
@@ -433,9 +429,7 @@ impl App {
             self.lib_rx = None;
         }
         while let Ok(l) = self.loader.rx.try_recv() {
-            let tex = l.image.map(|img| {
-                self.ctx.load_texture(format!("preview-{}", l.idx), img, TextureOptions::LINEAR)
-            });
+            let tex = l.image.map(|img| self.ctx.load_texture(format!("preview-{}", l.idx), img, TextureOptions::LINEAR));
             self.textures.insert(l.idx, tex);
             self.texture_order.push_back(l.idx);
             while self.texture_order.len() > 16 {
@@ -506,8 +500,7 @@ impl App {
     /// Groups by day again; names typed for a day are kept.
     fn regroup(&mut self) {
         self.multi_day = false;
-        let old: Vec<(NaiveDate, String, String)> =
-            self.groups.iter().map(|g| (g.from, g.brand.clone(), g.project.clone())).collect();
+        let old: Vec<(NaiveDate, String, String)> = self.groups.iter().map(|g| (g.from, g.brand.clone(), g.project.clone())).collect();
         let by_day = scan::group_by_day(&self.items, self.cfg.gap_hours);
         self.days = vec![NaiveDate::default(); self.items.len()];
         for d in &by_day {
@@ -796,7 +789,12 @@ impl App {
     }
 
     fn keyboard(&mut self, ctx: &egui::Context) {
-        if ctx.memory(|m| m.focused().is_some()) || matches!(self.phase, Phase::Scanning(_)) || self.tab == Tab::Settings || self.dialog.is_some() || self.progress_open {
+        if ctx.memory(|m| m.focused().is_some())
+            || matches!(self.phase, Phase::Scanning(_))
+            || self.tab == Tab::Settings
+            || self.dialog.is_some()
+            || self.progress_open
+        {
             return;
         }
         let (down, up, space, all, shift) = ctx.input(|i| {
@@ -865,15 +863,7 @@ impl App {
         if items.is_empty() {
             return None;
         }
-        Some(Job {
-            target,
-            year,
-            from: g.from,
-            to: g.to,
-            brand: g.brand.trim().to_string(),
-            project: g.project.trim().to_string(),
-            items,
-        })
+        Some(Job { target, year, from: g.from, to: g.to, brand: g.brand.trim().to_string(), project: g.project.trim().to_string(), items })
     }
 
     /// Where the first photo and video of project `gi` would go.
@@ -974,11 +964,7 @@ impl App {
                 let format = if t.existing { t.dir.as_ref().map(|dir| copy::detect_format(dir, &cfg)) } else { None };
                 let note = if cfg.year_folders && !root.is_empty() {
                     let dir = copy::year_dir(Path::new(&root), year);
-                    if dir.is_dir() {
-                        format!("{} is already there", dir.display())
-                    } else {
-                        format!("{} will be created", dir.display())
-                    }
+                    if dir.is_dir() { format!("{} is already there", dir.display()) } else { format!("{} will be created", dir.display()) }
                 } else {
                     String::new()
                 };
@@ -1280,7 +1266,10 @@ impl App {
                     thumb_grid(ui, &self.thumbs);
                     ui.add_space(14.0);
                     if !c.errors.is_empty() {
-                        ui.label(RichText::new(format!("{} file(s) could not be copied. They are listed when the import ends.", c.errors.len())).color(BAD));
+                        ui.label(
+                            RichText::new(format!("{} file(s) could not be copied. They are listed when the import ends.", c.errors.len()))
+                                .color(BAD),
+                        );
                     }
                     if close_blocked {
                         ui.label(RichText::new("PhotoSort closes once the import ends or is cancelled.").color(WARN));
@@ -1638,11 +1627,7 @@ impl App {
     fn settings_page(&mut self, ui: &mut egui::Ui) {
         let editable = matches!(self.phase, Phase::Ready);
         let sample = self.groups.first().map(|g| g.from).unwrap_or_else(|| NaiveDate::from_ymd_opt(2026, 12, 31).unwrap());
-        let sample_time = self
-            .items
-            .first()
-            .map(|i| i.time)
-            .unwrap_or_else(|| sample.and_hms_opt(21, 36, 17).unwrap());
+        let sample_time = self.items.first().map(|i| i.time).unwrap_or_else(|| sample.and_hms_opt(21, 36, 17).unwrap());
         if self.autostart.is_none() {
             self.autostart = Some(crate::tray::autostart_enabled());
         }
@@ -1842,14 +1827,22 @@ impl App {
         let photo = copy::example_name(&self.cfg, &b, "Wedding", Kind::Photo, day1, "ARW");
         let video = copy::example_name(&self.cfg, &b, "Wedding", Kind::Video, day2, "MP4");
         vec![
-            copy::file_dir(&self.cfg, &project, &copy::FileInfo { kind: Kind::Photo, day: day1, ext: "ARW", brand: &b, project: "Wedding" })
-                .join(photo)
-                .display()
-                .to_string(),
-            copy::file_dir(&self.cfg, &project, &copy::FileInfo { kind: Kind::Video, day: day2, ext: "MP4", brand: &b, project: "Wedding" })
-                .join(video)
-                .display()
-                .to_string(),
+            copy::file_dir(
+                &self.cfg,
+                &project,
+                &copy::FileInfo { kind: Kind::Photo, day: day1, ext: "ARW", brand: &b, project: "Wedding" },
+            )
+            .join(photo)
+            .display()
+            .to_string(),
+            copy::file_dir(
+                &self.cfg,
+                &project,
+                &copy::FileInfo { kind: Kind::Video, day: day2, ext: "MP4", brand: &b, project: "Wedding" },
+            )
+            .join(video)
+            .display()
+            .to_string(),
         ]
     }
 
@@ -1994,9 +1987,7 @@ impl App {
         self.volume_hole = None;
         let Some(m) = &self.mpv else { return };
         let st = m.state();
-        let mut bar = ui.new_child(
-            UiBuilder::new().max_rect(rect.shrink2(vec2(6.0, 3.0))).layout(Layout::left_to_right(Align::Center)),
-        );
+        let mut bar = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(6.0, 3.0))).layout(Layout::left_to_right(Align::Center)));
         let icon = if st.paused { Icon::Play } else { Icon::Pause };
         if icon_button(&mut bar, icon).on_hover_text("Play / pause (or click the video)").clicked() {
             m.toggle_pause();
@@ -2006,9 +1997,8 @@ impl App {
         let clock = |s: f64| RichText::new(fmt_clock(s)).font(theme::figures(12.5)).color(SOFT);
         bar.label(clock(value));
         // from the right: sound, length, then the seek bar takes all the room left
-        let mut right = bar.new_child(
-            UiBuilder::new().max_rect(bar.available_rect_before_wrap()).layout(Layout::right_to_left(Align::Center)),
-        );
+        let mut right =
+            bar.new_child(UiBuilder::new().max_rect(bar.available_rect_before_wrap()).layout(Layout::right_to_left(Align::Center)));
         let volume = self.cfg.volume.min(100);
         let sound = if st.muted || volume == 0 { Icon::Muted } else { Icon::Sound };
         let button = icon_button(&mut right, sound);
@@ -2049,38 +2039,35 @@ impl App {
         }
         self.volume_hole = Some(pop);
         let ctx = ui.ctx().clone();
-        egui::Area::new(egui::Id::unique("photosort-volume"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(pop.min)
-            .show(&ctx, |ui| {
-                let (rect, _) = ui.allocate_exact_size(pop.size(), Sense::hover());
-                ui.painter().rect_filled(rect, 4.0, theme::RAISED);
-                let shown = if st.muted { 0 } else { volume };
-                let line = Rect::from_min_max(pos2(rect.left(), rect.top() + 28.0), pos2(rect.right(), rect.bottom() - 12.0));
-                let (r, at) = theme::track_upright(ui, line, egui::Id::unique("photosort-volume-bar"), shown as f32 / 100.0);
-                self.volume_held = r.is_pointer_button_down_on() || r.dragged();
-                let mut level = shown;
-                if let Some(f) = at {
-                    level = (f * 100.0).round() as u8;
-                    if level != shown {
-                        m.set_volume(level);
-                        if st.muted && level > 0 {
-                            m.toggle_mute();
-                        }
-                        self.cfg.volume = level;
+        egui::Area::new(egui::Id::unique("photosort-volume")).order(egui::Order::Foreground).fixed_pos(pop.min).show(&ctx, |ui| {
+            let (rect, _) = ui.allocate_exact_size(pop.size(), Sense::hover());
+            ui.painter().rect_filled(rect, 4.0, theme::RAISED);
+            let shown = if st.muted { 0 } else { volume };
+            let line = Rect::from_min_max(pos2(rect.left(), rect.top() + 28.0), pos2(rect.right(), rect.bottom() - 12.0));
+            let (r, at) = theme::track_upright(ui, line, egui::Id::unique("photosort-volume-bar"), shown as f32 / 100.0);
+            self.volume_held = r.is_pointer_button_down_on() || r.dragged();
+            let mut level = shown;
+            if let Some(f) = at {
+                level = (f * 100.0).round() as u8;
+                if level != shown {
+                    m.set_volume(level);
+                    if st.muted && level > 0 {
+                        m.toggle_mute();
                     }
+                    self.cfg.volume = level;
                 }
-                if r.drag_stopped() || r.clicked() {
-                    self.cfg.save();
-                }
-                ui.painter().text(
-                    pos2(rect.center().x, rect.top() + 14.0),
-                    Align2::CENTER_CENTER,
-                    format!("{level}"),
-                    theme::figures(12.0),
-                    SOFT,
-                );
-            });
+            }
+            if r.drag_stopped() || r.clicked() {
+                self.cfg.save();
+            }
+            ui.painter().text(
+                pos2(rect.center().x, rect.top() + 14.0),
+                Align2::CENTER_CENTER,
+                format!("{level}"),
+                theme::figures(12.0),
+                SOFT,
+            );
+        });
     }
 
     fn row(&mut self, ui: &mut egui::Ui, idx: usize, editable: bool, action: &mut Option<Action>) {
@@ -2346,19 +2333,11 @@ impl App {
                     p.text(pos2(size.right() + 18.0, y), Align2::LEFT_CENTER, "Not ticked for import", FontId::proportional(13.0), MUTED);
                 }
             }
-            _ if copying => {
-                message = Some("Preview is paused while copying, so the card is read at full speed.".to_string())
-            }
+            _ if copying => message = Some("Preview is paused while copying, so the card is read at full speed.".to_string()),
             _ => message = Some("Select a file to preview".to_string()),
         }
         if let Some(m) = message {
-            ui.painter().text(
-                area.center(),
-                Align2::CENTER_CENTER,
-                m,
-                FontId::proportional(15.0),
-                ui.visuals().weak_text_color(),
-            );
+            ui.painter().text(area.center(), Align2::CENTER_CENTER, m, FontId::proportional(15.0), ui.visuals().weak_text_color());
         }
         if video_area.is_none() && self.playing.is_some() {
             self.stop_video();
@@ -2688,10 +2667,7 @@ fn thumb_grid(ui: &mut egui::Ui, thumbs: &VecDeque<Thumb>) {
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), rows as f32 * h + (rows as f32 - 1.0) * gap), Sense::hover());
     let p = ui.painter();
     for i in 0..THUMBS {
-        let r = Rect::from_min_size(
-            area.min + vec2((i % cols) as f32 * (w + gap), (i / cols) as f32 * (h + gap)),
-            vec2(w, h),
-        );
+        let r = Rect::from_min_size(area.min + vec2((i % cols) as f32 * (w + gap), (i / cols) as f32 * (h + gap)), vec2(w, h));
         let Some(t) = thumbs.get(i) else {
             p.rect_filled(r, 3.0, theme::BG);
             continue;
@@ -2800,11 +2776,9 @@ fn brand_combo(
 ) -> Option<String> {
     let mut added = None;
     let shown = if brand.is_empty() { RichText::new("Choose brand").color(WARN) } else { RichText::new(brand.as_str()) };
-    ComboBox::from_id_salt(id)
-        .width(140.0)
-        .selected_text(shown)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .show_ui(ui, |ui| {
+    ComboBox::from_id_salt(id).width(140.0).selected_text(shown).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(
+        ui,
+        |ui| {
             for b in brands {
                 if ui.selectable_value(brand, b.clone(), b.as_str()).clicked() {
                     ui.close();
@@ -2822,7 +2796,8 @@ fn brand_combo(
                     ui.close();
                 }
             });
-        });
+        },
+    );
     added
 }
 
@@ -2885,9 +2860,11 @@ fn folders_editor(ui: &mut egui::Ui, cfg: &mut Config, salt: &str) {
                 });
             });
             ui.label(
-                RichText::new("A year folder that is already there is used, also one named like \"2026 Photos\". A missing one is created.")
-                    .small()
-                    .color(MUTED),
+                RichText::new(
+                    "A year folder that is already there is used, also one named like \"2026 Photos\". A missing one is created.",
+                )
+                .small()
+                .color(MUTED),
             );
         });
         ui.end_row();
@@ -2977,11 +2954,7 @@ fn subfolders_editor(ui: &mut egui::Ui, cfg: &mut Config, salt: &str) {
         cfg.subfolders.remove(i);
     }
     if ui.button("+ Add subfolder").clicked() {
-        let next = config::SUBFOLDER_PRESETS
-            .iter()
-            .map(|p| p.1)
-            .find(|p| !cfg.subfolders.iter().any(|s| s == p))
-            .unwrap_or("{day}");
+        let next = config::SUBFOLDER_PRESETS.iter().map(|p| p.1).find(|p| !cfg.subfolders.iter().any(|s| s == p)).unwrap_or("{day}");
         cfg.subfolders.push(next.to_string());
     }
     ui.label(
@@ -3076,27 +3049,17 @@ fn windows_datetime(t: chrono::NaiveDateTime) -> String {
         wMilliseconds: 0,
     };
     let (mut d, mut h) = ([0u16; 80], [0u16; 80]);
-    let nd = unsafe {
-        GetDateFormatEx(std::ptr::null(), DATE_SHORTDATE, &st, std::ptr::null(), d.as_mut_ptr(), 80, std::ptr::null())
-    };
+    let nd = unsafe { GetDateFormatEx(std::ptr::null(), DATE_SHORTDATE, &st, std::ptr::null(), d.as_mut_ptr(), 80, std::ptr::null()) };
     let nt = unsafe { GetTimeFormatEx(std::ptr::null(), 0, &st, std::ptr::null(), h.as_mut_ptr(), 80) };
     if nd <= 1 || nt <= 1 {
         return t.format("%m.%d.%Y %H:%M:%S").to_string();
     }
-    format!(
-        "{} {}",
-        String::from_utf16_lossy(&d[..nd as usize - 1]),
-        String::from_utf16_lossy(&h[..nt as usize - 1])
-    )
+    format!("{} {}", String::from_utf16_lossy(&d[..nd as usize - 1]), String::from_utf16_lossy(&h[..nt as usize - 1]))
 }
 
 fn fmt_clock(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 #[cfg(test)]
@@ -3107,10 +3070,8 @@ mod tests {
     fn label_symbols_are_in_the_built_in_fonts() {
         let ctx = egui::Context::default();
         let _ = ctx.run_ui(Default::default(), |_| {});
-        let missing: Vec<&str> = ["·", "…", "x"]
-            .into_iter()
-            .filter(|s| !ctx.fonts_mut(|f| f.has_glyphs(&FontId::proportional(15.0), s)))
-            .collect();
+        let missing: Vec<&str> =
+            ["·", "…", "x"].into_iter().filter(|s| !ctx.fonts_mut(|f| f.has_glyphs(&FontId::proportional(15.0), s))).collect();
         assert!(missing.is_empty(), "missing glyphs: {missing:?}");
     }
 }

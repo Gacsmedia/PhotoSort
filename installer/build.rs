@@ -21,8 +21,8 @@ fn main() {
     out.extend((files.len() as u32).to_le_bytes());
     for (name, path) in files {
         println!("cargo:rerun-if-changed={}", path.display());
-        let data = fs::read(&path)
-            .unwrap_or_else(|e| panic!("{}: {e}\nBuild PhotoSort into dist first: see build-installer.ps1", path.display()));
+        let data =
+            fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}\nBuild PhotoSort into dist first: see build-installer.ps1", path.display()));
         let packed = miniz_oxide::deflate::compress_to_vec(&data, 9);
         out.extend((name.len() as u16).to_le_bytes());
         out.extend(name.as_bytes());

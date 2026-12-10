@@ -16,9 +16,8 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, SW_HIDE, SWP_NOACTIVATE,
-    SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ShowWindow, WNDCLASSEXW, WS_CHILD,
-    WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, SW_HIDE, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos,
+    ShowWindow, WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -31,13 +30,10 @@ pub fn wide(s: &str) -> Vec<u16> {
 /// mpv.exe next to the program (mpv\mpv.exe), or on PATH.
 pub fn find_mpv() -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    [dir.join("mpv").join("mpv.exe"), dir.join("mpv.exe")]
-        .into_iter()
-        .find(|p| p.exists())
-        .or_else(|| {
-            let path = std::env::var_os("PATH")?;
-            std::env::split_paths(&path).map(|d| d.join("mpv.exe")).find(|p| p.exists())
-        })
+    [dir.join("mpv").join("mpv.exe"), dir.join("mpv.exe")].into_iter().find(|p| p.exists()).or_else(|| {
+        let path = std::env::var_os("PATH")?;
+        std::env::split_paths(&path).map(|d| d.join("mpv.exe")).find(|p| p.exists())
+    })
 }
 
 /// Playback position as last reported by mpv.
@@ -108,9 +104,7 @@ fn create_child(parent: isize) -> Result<isize, String> {
 
 impl Mpv {
     pub fn start(parent: isize, wake: impl Fn() + Send + 'static) -> Result<Self, String> {
-        let exe = find_mpv().ok_or(
-            "mpv.exe not found. Put it in an \"mpv\" folder next to photosort.exe, or on your PATH.",
-        )?;
+        let exe = find_mpv().ok_or("mpv.exe not found. Put it in an \"mpv\" folder next to photosort.exe, or on your PATH.")?;
         let hwnd = create_child(parent)?;
         let pipe = format!(r"\\.\pipe\photosort-mpv-{}", std::process::id());
         let process = Command::new(exe)
@@ -159,9 +153,7 @@ impl Mpv {
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
                 let mut get = |name: &str| ipc.request(vec![json!("get_property"), json!(name)]);
-                let (Ok(pos), Ok(dur), Ok(paused), Ok(muted)) =
-                    (get("time-pos"), get("duration"), get("pause"), get("mute"))
-                else {
+                let (Ok(pos), Ok(dur), Ok(paused), Ok(muted)) = (get("time-pos"), get("duration"), get("pause"), get("mute")) else {
                     return; // mpv is gone
                 };
                 let new = PlayState {

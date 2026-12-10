@@ -28,16 +28,14 @@ pub struct Item {
 }
 
 const PHOTO_EXT: &[&str] = &[
-    "arw", "srf", "sr2", "cr2", "cr3", "crw", "nef", "nrw", "raf", "orf", "rw2", "pef", "dng",
-    "srw", "3fr", "iiq", "x3f", "jpg", "jpeg", "hif", "heif", "heic", "tif", "tiff", "png",
+    "arw", "srf", "sr2", "cr2", "cr3", "crw", "nef", "nrw", "raf", "orf", "rw2", "pef", "dng", "srw", "3fr", "iiq", "x3f", "jpg", "jpeg",
+    "hif", "heif", "heic", "tif", "tiff", "png",
 ];
 const PLAIN_PHOTO_EXT: &[&str] = &["jpg", "jpeg", "hif", "heif", "heic", "tif", "tiff", "png"];
 const VIDEO_EXT: &[&str] = &["mp4", "mov", "mts", "m2ts", "mxf", "avi", "m4v"];
 /// Camera folders holding thumbnails, proxies or databases, not originals.
-const SKIP_DIRS: &[&str] = &[
-    "THMBNL", "SUB", "GENERAL", "DATABASE", "AVF_INFO", "MISC", "CLIPINF", "PLAYLIST",
-    "SYSTEM VOLUME INFORMATION", "$RECYCLE.BIN",
-];
+const SKIP_DIRS: &[&str] =
+    &["THMBNL", "SUB", "GENERAL", "DATABASE", "AVF_INFO", "MISC", "CLIPINF", "PLAYLIST", "SYSTEM VOLUME INFORMATION", "$RECYCLE.BIN"];
 
 fn ext_of(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
@@ -116,22 +114,8 @@ pub fn scan(root: &Path, progress: &dyn Fn(usize)) -> Vec<Item> {
         for (p, _) in &files[1..] {
             label.push_str(&format!(" + {}", ext_of(p).to_uppercase()));
         }
-        let key = format!(
-            "{}|{}|{}",
-            name(&files[0].0).to_lowercase(),
-            files[0].1,
-            time.format("%Y%m%d%H%M%S")
-        );
-        items.push(Item {
-            size: files.iter().map(|f| f.1).sum(),
-            files,
-            kind,
-            time,
-            label,
-            key,
-            include: true,
-            already: false,
-        });
+        let key = format!("{}|{}|{}", name(&files[0].0).to_lowercase(), files[0].1, time.format("%Y%m%d%H%M%S"));
+        items.push(Item { size: files.iter().map(|f| f.1).sum(), files, kind, time, label, key, include: true, already: false });
         progress(items.len());
     }
     items.sort_by(|a, b| a.time.cmp(&b.time).then_with(|| a.label.cmp(&b.label)));

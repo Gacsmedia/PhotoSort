@@ -76,9 +76,7 @@ impl Loader {
 
 pub fn load_sized(path: &Path, max_side: u16) -> Result<ColorImage, String> {
     let mut head = [0u8; 2];
-    File::open(path)
-        .and_then(|mut f| f.read_exact(&mut head))
-        .map_err(|e| format!("Cannot read file: {e}"))?;
+    File::open(path).and_then(|mut f| f.read_exact(&mut head)).map_err(|e| format!("Cannot read file: {e}"))?;
     if head == [0xFF, 0xD8] {
         let bytes = fs::read(path).map_err(|e| e.to_string())?;
         return decode(&bytes, meta::photo_info(path).orientation, max_side);

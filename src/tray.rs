@@ -10,22 +10,16 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEv
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
 use windows_sys::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
-use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
-};
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
 use windows_sys::Win32::System::Threading::CreateMutexW;
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, MSG, SetTimer, TranslateMessage, WM_TIMER,
-};
+use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, MSG, SetTimer, TranslateMessage, WM_TIMER};
 
 const DRIVE_REMOVABLE: u32 = 2;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "PhotoSort";
 
 pub fn is_camera_card(root: &Path) -> bool {
-    root.join("DCIM").is_dir()
-        || root.join(r"PRIVATE\M4ROOT").is_dir()
-        || root.join(r"PRIVATE\AVCHD").is_dir()
+    root.join("DCIM").is_dir() || root.join(r"PRIVATE\M4ROOT").is_dir() || root.join(r"PRIVATE\AVCHD").is_dir()
 }
 
 /// Removable drives that look like a camera card.
@@ -95,15 +89,8 @@ pub fn autostart_enabled() -> bool {
     let (key, value) = (wide(RUN_KEY), wide(RUN_VALUE));
     let mut size = 0u32;
     unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            key.as_ptr(),
-            value.as_ptr(),
-            RRF_RT_REG_SZ,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            &mut size,
-        ) == 0
+        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), &mut size)
+            == 0
     }
 }
 
@@ -113,14 +100,7 @@ pub fn set_autostart(on: bool) -> bool {
         if on {
             let Ok(exe) = std::env::current_exe() else { return false };
             let data = wide(&format!("\"{}\" --autostart", exe.display()));
-            RegSetKeyValueW(
-                HKEY_CURRENT_USER,
-                key.as_ptr(),
-                value.as_ptr(),
-                REG_SZ,
-                data.as_ptr().cast(),
-                (data.len() * 2) as u32,
-            ) == 0
+            RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr(), REG_SZ, data.as_ptr().cast(), (data.len() * 2) as u32) == 0
         } else {
             RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr()) == 0
         }

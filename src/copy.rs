@@ -219,11 +219,9 @@ pub fn detect_format(dir: &Path, cfg: &Config) -> FolderFormat {
             Kind::Photo => (cfg.photo_letter.trim(), cfg.video_letter.trim()),
             Kind::Video => (cfg.video_letter.trim(), cfg.photo_letter.trim()),
         };
-        let naming = have.naming.as_ref().map(|(pre, suf, w)| {
-            match swap_letter(pre, from, to) {
-                Some(p) => (p, suf.clone(), *w),
-                None => (pre.clone(), swap_letter(suf, from, to).unwrap_or_else(|| suf.clone()), *w),
-            }
+        let naming = have.naming.as_ref().map(|(pre, suf, w)| match swap_letter(pre, from, to) {
+            Some(p) => (p, suf.clone(), *w),
+            None => (pre.clone(), swap_letter(suf, from, to).unwrap_or_else(|| suf.clone()), *w),
         });
         KindFormat { subdir, naming, found: 0 }
     };
@@ -274,10 +272,7 @@ pub struct Planned {
 
 /// Removes characters Windows does not allow in file names.
 pub fn sanitize(s: &str) -> String {
-    let cleaned: String = s
-        .chars()
-        .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c })
-        .collect();
+    let cleaned: String = s.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
     cleaned.trim().trim_end_matches(['.', ' ']).to_string()
 }
 
@@ -305,8 +300,7 @@ pub fn chrono_format(pattern: &str) -> Option<String> {
 /// A date pattern split into its parts: (true, chrono format) for a year, month or day, and
 /// (false, text) for what is between them. None when it is not a valid folder-name date.
 fn date_pieces(pattern: &str) -> Option<Vec<(bool, String)>> {
-    const TOKENS: [(&str, &str, u8); 5] =
-        [("YYYY", "%Y", 1), ("YY", "%y", 1), ("MMM", "%b", 2), ("MM", "%m", 2), ("DD", "%d", 4)];
+    const TOKENS: [(&str, &str, u8); 5] = [("YYYY", "%Y", 1), ("YY", "%y", 1), ("MMM", "%b", 2), ("MM", "%m", 2), ("DD", "%d", 4)];
     let mut out: Vec<(bool, String)> = Vec::new();
     let mut seen = 0u8;
     let mut rest = pattern.trim();
@@ -333,9 +327,7 @@ fn date_pieces(pattern: &str) -> Option<Vec<(bool, String)>> {
 /// First and last day with what they share written once: 01.06-07.2026, 01.30-02.02.2026,
 /// 12.30.2026-01.02.2027 (or 06-07.01.2026 for DD.MM.YYYY).
 fn short_range(from: NaiveDate, to: NaiveDate, cfg: &Config) -> String {
-    let pieces = date_pieces(&cfg.date_format)
-        .or_else(|| date_pieces(config::DEFAULT_DATE_FORMAT))
-        .unwrap_or_default();
+    let pieces = date_pieces(&cfg.date_format).or_else(|| date_pieces(config::DEFAULT_DATE_FORMAT)).unwrap_or_default();
     let render = |d: NaiveDate| -> Vec<String> {
         pieces.iter().map(|(token, s)| if *token { d.format(s).to_string() } else { s.clone() }).collect()
     };
@@ -348,8 +340,7 @@ fn short_range(from: NaiveDate, to: NaiveDate, cfg: &Config) -> String {
 }
 
 fn date_fmt(cfg: &Config) -> String {
-    chrono_format(&cfg.date_format)
-        .unwrap_or_else(|| chrono_format(config::DEFAULT_DATE_FORMAT).unwrap())
+    chrono_format(&cfg.date_format).unwrap_or_else(|| chrono_format(config::DEFAULT_DATE_FORMAT).unwrap())
 }
 
 pub fn format_date(d: NaiveDate, cfg: &Config) -> String {
@@ -422,20 +413,8 @@ pub fn search_dirs(cfg: &Config, root: &Path, years: &[i32]) -> Vec<PathBuf> {
 }
 
 /// The project folder: main folder, its year folder (when on), then the folder pattern.
-pub fn project_dir(
-    cfg: &Config,
-    root: &Path,
-    year: Option<i32>,
-    from: NaiveDate,
-    to: NaiveDate,
-    brand: &str,
-    project: &str,
-) -> PathBuf {
-    let pattern = if cfg.folder_pattern.trim().is_empty() {
-        config::DEFAULT_FOLDER_PATTERN
-    } else {
-        cfg.folder_pattern.as_str()
-    };
+pub fn project_dir(cfg: &Config, root: &Path, year: Option<i32>, from: NaiveDate, to: NaiveDate, brand: &str, project: &str) -> PathBuf {
+    let pattern = if cfg.folder_pattern.trim().is_empty() { config::DEFAULT_FOLDER_PATTERN } else { cfg.folder_pattern.as_str() };
     let year_n = year.unwrap_or_else(|| default_year(cfg, from));
     let (year, date) = (format!("{year_n:04}"), date_label(from, to, cfg));
     let mut dir = if cfg.year_folders { year_dir(root, year_n) } else { root.to_path_buf() };
@@ -444,11 +423,8 @@ pub fn project_dir(
         parts.remove(0); // already in a year folder
     }
     for part in parts {
-        let name = part
-            .replace("{year}", &year)
-            .replace("{date}", &date)
-            .replace("{project}", project.trim())
-            .replace("{brand}", brand.trim());
+        let name =
+            part.replace("{year}", &year).replace("{date}", &date).replace("{project}", project.trim()).replace("{brand}", brand.trim());
         let name = clean(&name);
         if !name.is_empty() {
             dir.push(name);
@@ -660,9 +636,7 @@ pub fn plan(root: &Path, jobs: &[Job], cfg: &Config) -> Vec<Planned> {
             };
             let Some(main_dir) = dirs.first().cloned() else { continue };
             let lower = prefix.to_lowercase();
-            let counter = counters
-                .entry((main_dir.clone(), lower.clone()))
-                .or_insert_with(|| highest_number(&main_dir, &lower));
+            let counter = counters.entry((main_dir.clone(), lower.clone())).or_insert_with(|| highest_number(&main_dir, &lower));
             loop {
                 *counter += 1;
                 let n = *counter;
@@ -685,19 +659,26 @@ pub fn plan(root: &Path, jobs: &[Job], cfg: &Config) -> Vec<Planned> {
 }
 
 pub enum Msg {
-    Progress { bytes_done: u64, file: String },
+    Progress {
+        bytes_done: u64,
+        file: String,
+    },
     /// A file was copied and verified (`main`: the first file of a shot).
-    Copied { src: PathBuf, dst: PathBuf, main: bool },
+    Copied {
+        src: PathBuf,
+        dst: PathBuf,
+        main: bool,
+    },
     Error(String),
-    Finished { copied: usize, bytes: u64, cancelled: bool },
+    Finished {
+        copied: usize,
+        bytes: u64,
+        cancelled: bool,
+    },
 }
 
 /// Copies everything on a background thread. `wake` is called whenever a message is sent.
-pub fn start(
-    files: Vec<Planned>,
-    cancel: Arc<AtomicBool>,
-    wake: impl Fn() + Send + 'static,
-) -> Receiver<Msg> {
+pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, wake: impl Fn() + Send + 'static) -> Receiver<Msg> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let log = config::import_log_path();
@@ -755,12 +736,7 @@ fn read_full(f: &mut File, buf: &mut [u8]) -> io::Result<usize> {
 
 /// Copies to `<dst>.part` while hashing, reads the copy back to compare, then renames.
 /// Reading the card and writing the drive overlap (separate reader thread).
-pub fn copy_verified(
-    src: &Path,
-    dst: &Path,
-    cancel: &AtomicBool,
-    on_bytes: &mut dyn FnMut(u64),
-) -> Result<(), String> {
+pub fn copy_verified(src: &Path, dst: &Path, cancel: &AtomicBool, on_bytes: &mut dyn FnMut(u64)) -> Result<(), String> {
     if dst.exists() {
         return Err(format!("{} already exists, not overwriting", dst.display()));
     }
@@ -875,10 +851,7 @@ mod tests {
             ],
         };
         let planned = plan(&lib, &[job], &cfg);
-        let names: Vec<String> = planned
-            .iter()
-            .map(|p| p.dst.strip_prefix(&lib).unwrap().display().to_string())
-            .collect();
+        let names: Vec<String> = planned.iter().map(|p| p.dst.strip_prefix(&lib).unwrap().display().to_string()).collect();
         assert_eq!(
             names,
             vec![
@@ -1049,8 +1022,7 @@ mod tests {
             project: "Ignored".into(),
             items: vec![item("DSC1.ARW", Kind::Photo, d1), item("C1.MP4", Kind::Video, d1)],
         };
-        let names: Vec<String> =
-            plan(&root, &[job], &cfg).iter().map(|p| p.dst.strip_prefix(&a).unwrap().display().to_string()).collect();
+        let names: Vec<String> = plan(&root, &[job], &cfg).iter().map(|p| p.dst.strip_prefix(&a).unwrap().display().to_string()).collect();
         assert_eq!(names, vec![r"Photos\Hotel-P-0013.ARW", r"Videos\Hotel-V-0001.MP4"]);
 
         // day folders and camera names: new days get their own folder, same date style
@@ -1067,8 +1039,7 @@ mod tests {
             project: String::new(),
             items: vec![item("DSC1.ARW", Kind::Photo, d1), item("DSC2.ARW", Kind::Photo, d2)],
         };
-        let names: Vec<String> =
-            plan(&root, &[job], &cfg).iter().map(|p| p.dst.strip_prefix(&b).unwrap().display().to_string()).collect();
+        let names: Vec<String> = plan(&root, &[job], &cfg).iter().map(|p| p.dst.strip_prefix(&b).unwrap().display().to_string()).collect();
         assert_eq!(names, vec![r"2026-12-05\IMG_0043.ARW", r"2026-12-06\IMG_0001.ARW"]);
 
         // an empty folder uses the import settings inside it
@@ -1085,8 +1056,7 @@ mod tests {
             project: "X".into(),
             items: vec![item("DSC1.ARW", Kind::Photo, d1)],
         };
-        let names: Vec<String> =
-            plan(&root, &[job], &cfg).iter().map(|p| p.dst.strip_prefix(&c).unwrap().display().to_string()).collect();
+        let names: Vec<String> = plan(&root, &[job], &cfg).iter().map(|p| p.dst.strip_prefix(&c).unwrap().display().to_string()).collect();
         assert_eq!(names, vec![r"PHOTOS\Acme-P-0001.ARW"]);
         let _ = fs::remove_dir_all(&root);
     }

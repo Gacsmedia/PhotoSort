@@ -110,9 +110,7 @@ impl<R: Read + Seek> Tiff<R> {
         if self.read_at(off, &mut b).is_none() {
             return vec![];
         }
-        b.chunks_exact(4)
-            .map(|c| self.u32([c[0], c[1], c[2], c[3]]) as u64)
-            .collect()
+        b.chunks_exact(4).map(|c| self.u32([c[0], c[1], c[2], c[3]]) as u64).collect()
     }
 
     fn walk(&mut self) -> TiffInfo {
@@ -283,10 +281,7 @@ fn mp4_time(path: &Path) -> Option<NaiveDateTime> {
 
 /// Last-modified time of a file, in local time (used when nothing better exists).
 pub fn file_time(path: &Path) -> NaiveDateTime {
-    fs::metadata(path)
-        .and_then(|m| m.modified())
-        .map(|t| DateTime::<Local>::from(t).naive_local())
-        .unwrap_or_default()
+    fs::metadata(path).and_then(|m| m.modified()).map(|t| DateTime::<Local>::from(t).naive_local()).unwrap_or_default()
 }
 
 pub fn read_range(path: &Path, offset: u64, len: u64) -> std::io::Result<Vec<u8>> {

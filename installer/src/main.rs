@@ -189,8 +189,7 @@ impl Setup {
     }
 
     fn start(&mut self, ctx: &egui::Context) {
-        let options =
-            Options { dir: PathBuf::from(self.dir.trim()), autostart: self.autostart, desktop: self.desktop };
+        let options = Options { dir: PathBuf::from(self.dir.trim()), autostart: self.autostart, desktop: self.desktop };
         self.job = Arc::default();
         self.step = Step::Working;
         let (job, ctx) = (self.job.clone(), ctx.clone());
@@ -219,19 +218,13 @@ impl Setup {
                 }
             }
         });
-        ui.label(
-            RichText::new("Installed for your Windows account only, so no administrator rights are needed.")
-                .small()
-                .color(MUTED),
-        );
+        ui.label(RichText::new("Installed for your Windows account only, so no administrator rights are needed.").small().color(MUTED));
         ui.add_space(16.0);
         ui.checkbox(&mut self.autostart, "Start with Windows, so PhotoSort opens when you insert a card");
         ui.checkbox(&mut self.desktop, "Add a shortcut to the desktop");
         ui.add_space(4.0);
         ui.label(
-            RichText::new("PhotoSort is added to the Start menu. To remove it later, use Settings > Apps in Windows.")
-                .small()
-                .color(MUTED),
+            RichText::new("PhotoSort is added to the Start menu. To remove it later, use Settings > Apps in Windows.").small().color(MUTED),
         );
         if self.running {
             ui.add_space(12.0);
@@ -300,7 +293,9 @@ impl eframe::App for Setup {
                     let title = if self.update { "PhotoSort is updated" } else { "PhotoSort is installed" };
                     ui.label(RichText::new(title).font(theme::semibold(15.0)));
                     ui.add_space(8.0);
-                    ui.label("Find it in the Start menu. Its icon sits in the taskbar tray and opens the import window when you insert a card.");
+                    ui.label(
+                        "Find it in the Start menu. Its icon sits in the taskbar tray and opens the import window when you insert a card.",
+                    );
                     Some("Open PhotoSort")
                 }
                 Step::Failed(error) => {
