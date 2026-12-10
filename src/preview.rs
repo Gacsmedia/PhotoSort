@@ -128,6 +128,10 @@ fn decode(bytes: &[u8], orientation: u16, max_side: u16) -> Result<ColorImage, S
     if rgb.len() < w * h * 3 {
         return Err("truncated JPEG".to_string());
     }
+    if orientation <= 1 || orientation > 8 {
+        // already upright: no second copy of the picture
+        return Ok(ColorImage::from_rgb([w, h], &rgb[..w * h * 3]));
+    }
     let (w, h, rgb) = orient(w, h, &rgb, orientation);
     Ok(ColorImage::from_rgb([w, h], &rgb))
 }
