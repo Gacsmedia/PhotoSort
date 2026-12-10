@@ -683,7 +683,8 @@ pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, wake: impl Fn() + Sen
     std::thread::spawn(move || {
         let log = config::import_log_path();
         let (mut copied, mut bytes_done) = (0usize, 0u64);
-        let mut last_report = Instant::now() - Duration::from_secs(1);
+        // None: nothing reported yet. (Subtracting from Instant::now() can panic right after boot.)
+        let mut last_report: Option<Instant> = None;
         for p in &files {
             if cancel.load(Ordering::Relaxed) {
                 break;
@@ -692,8 +693,8 @@ pub fn start(files: Vec<Planned>, cancel: Arc<AtomicBool>, wake: impl Fn() + Sen
             let before = bytes_done;
             let result = copy_verified(&p.src, &p.dst, &cancel, &mut |n| {
                 bytes_done += n;
-                if last_report.elapsed() > Duration::from_millis(100) {
-                    last_report = Instant::now();
+                if last_report.is_none_or(|t| t.elapsed() > Duration::from_millis(100)) {
+                    last_report = Some(Instant::now());
                     let _ = tx.send(Msg::Progress { bytes_done, file: name.clone() });
                     wake();
                 }
