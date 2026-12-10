@@ -41,7 +41,7 @@ Videos play in [mpv](https://mpv.io), a separate program that PhotoSort starts w
 
 ## Install
 
-Download `PhotoSort-Setup.exe` from Releases and run it. It installs for your Windows account only, so no administrator rights are needed. Remove it from Settings > Apps.
+Download `PhotoSort-Setup-0.1.0.exe` from [Releases](https://github.com/Gacsmedia/PhotoSort/releases/latest) and run it. Windows may warn that the program is from an unknown publisher, because it isn't code-signed: choose More info, then Run anyway. It installs for your Windows account only, so no administrator rights are needed. Remove it from Settings > Apps.
 
 ## Build
 
