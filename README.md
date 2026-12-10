@@ -11,6 +11,19 @@ D:\Photos\2026\12.05.2026 Wedding\VIDEOS\Acme-V-0001.MP4
 
 PhotoSort is written in Rust, so it starts fast and uses very little memory, even with hundreds of RAW files on a card.
 
+## Memory use
+
+Measured on Windows 11 as Task Manager shows it (private working set), with a Sony card of 540 files (94 GB):
+
+| What PhotoSort is doing | Memory |
+| --- | --- |
+| Waiting in the tray for a card | 1.5 MB |
+| Import window open, 540 files listed | 50 MB |
+| Stepping through photos and videos | 64 MB on average, 80 MB at most |
+| Importing 66 files (5.5 GB), copying and verifying | 51 to 63 MB |
+
+Videos play in [mpv](https://mpv.io), a separate program that PhotoSort starts with the window and closes with it. Playing 4K 10-bit video, mpv uses another 100 to 560 MB.
+
 ## Features
 
 - Opens by itself when a camera card is inserted (or any SD card / USB drive, if you choose)
